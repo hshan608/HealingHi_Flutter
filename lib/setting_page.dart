@@ -17,6 +17,8 @@ import 'admin_page.dart';
 import 'tutorial.dart';
 import 'app_popup.dart';
 import 'image_mime.dart';
+import 'legal_page.dart';
+import 'user_report.dart';
 
 // Supabase 클라이언트 전역 변수
 final supabase = Supabase.instance.client;
@@ -961,6 +963,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   Future<void> _handleNameAction() async {
     if (_shareCount < 1 || _isSavingName || _nicknameSaved) return;
     if (!_isEditingName) {
+      if (!await TermsConsent.ensureAccepted(context) || !mounted) return;
       _startEditingName();
       return;
     }
@@ -1029,6 +1032,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
       }
       return;
     }
+
+    if (!await TermsConsent.ensureAccepted(context) || !mounted) return;
 
     try {
       final ImagePicker picker = ImagePicker();
@@ -1902,6 +1907,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       const SizedBox(height: 21),
                       _buildQuoteRequestButton(),
                     ],
+                    const SizedBox(height: 16),
+                    _buildLegalLinks(),
                   ],
                 ),
               ),
@@ -2143,6 +2150,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
             : int.tryParse(count?.toString() ?? '') ?? 0,
         'isCurrentUser': row['is_current_user'] == true,
         'rank': rank is int ? rank : int.tryParse(rank?.toString() ?? '') ?? 0,
+        'publicId': row['public_id']?.toString(),
+        'isHidden': row['is_hidden'] == true,
       };
     }).toList();
   }
@@ -2199,16 +2208,22 @@ class _MyPageScreenState extends State<MyPageScreen> {
     );
   }
 
-  Widget _buildLeaderboardCard(Map<String, dynamic> entry) {
+  Widget _buildLeaderboardCard(
+    Map<String, dynamic> entry, {
+    required VoidCallback onUserChanged,
+  }) {
     final rank = entry['rank'] as int;
     final isCurrentUser = entry['isCurrentUser'] as bool;
+    final isHidden = entry['isHidden'] as bool;
+    final publicId = entry['publicId'] as String?;
 
     return Semantics(
       label: isCurrentUser ? '내 리더보드 순위' : null,
       child: Container(
         // Figma Rank Card: 높이 63
         height: 63,
-        padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 10),
+        // 오른쪽 25 중 19는 메뉴 버튼 영역(32)이 쓰고, 모자란 만큼만 이름 폭을 줄인다.
+        padding: const EdgeInsets.fromLTRB(25, 10, 6, 10),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(25),
@@ -2230,8 +2245,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 entry['name'] as String,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.black,
+                style: TextStyle(
+                  color: isHidden ? const Color(0xFFA6A6A6) : Colors.black,
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                 ),
@@ -2245,6 +2260,30 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
               ),
+            ),
+            // 내 카드는 횟수 위치만 맞추고 메뉴를 두지 않는다.
+            SizedBox(
+              width: 32,
+              child: isCurrentUser || publicId == null
+                  ? null
+                  : IconButton(
+                      onPressed: () async {
+                        final changed = await UserReport.showMenu(
+                          context,
+                          publicId: publicId,
+                          name: entry['name'] as String,
+                          isHidden: isHidden,
+                        );
+                        if (changed) onUserChanged();
+                      },
+                      tooltip: isHidden ? '숨김 해제' : '신고 또는 숨기기',
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(
+                        Icons.more_vert,
+                        size: 20,
+                        color: Color(0xFFA3A3A3),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -2380,7 +2419,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   }
 
   Future<void> _showShareLeaderboard() async {
-    final leaderboardFuture = _loadShareLeaderboard();
+    var leaderboardFuture = _loadShareLeaderboard();
     // 시트를 연 김에 받은 순위로 프로필 반짝이 효과도 갱신한다. 실패 처리는 시트가 한다.
     leaderboardFuture.then(_applyMyShareRank, onError: (_) {});
 
@@ -2468,58 +2507,72 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     ),
                     const SizedBox(height: 19),
                     Expanded(
-                      child: FutureBuilder<List<Map<String, dynamic>>>(
-                        future: leaderboardFuture,
-                        builder: (context, snapshot) {
-                          if (snapshot.connectionState ==
-                              ConnectionState.waiting) {
-                            return const Center(
-                              child: CircularProgressIndicator(
-                                color: _appMutedGreen,
-                              ),
-                            );
-                          }
-                          if (snapshot.hasError) {
-                            return const Center(
-                              child: Text(
-                                '리더보드를 불러오지 못했습니다.\n잠시 후 다시 시도해주세요.',
-                                textAlign: TextAlign.center,
-                              ),
-                            );
-                          }
+                      child: StatefulBuilder(
+                        builder: (context, setSheetState) =>
+                            FutureBuilder<List<Map<String, dynamic>>>(
+                              future: leaderboardFuture,
+                              builder: (context, snapshot) {
+                                // 다시 불러오는 동안에는 기존 목록과 스크롤 위치를 유지한다.
+                                if (snapshot.connectionState ==
+                                        ConnectionState.waiting &&
+                                    !snapshot.hasData) {
+                                  return const Center(
+                                    child: CircularProgressIndicator(
+                                      color: _appMutedGreen,
+                                    ),
+                                  );
+                                }
+                                if (snapshot.hasError) {
+                                  return const Center(
+                                    child: Text(
+                                      '리더보드를 불러오지 못했습니다.\n잠시 후 다시 시도해주세요.',
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  );
+                                }
 
-                          final entries = snapshot.data ?? [];
-                          Map<String, dynamic>? currentEntry;
-                          for (final entry in entries) {
-                            if (entry['isCurrentUser'] == true) {
-                              currentEntry = entry;
-                              break;
-                            }
-                          }
+                                final entries = snapshot.data ?? [];
+                                Map<String, dynamic>? currentEntry;
+                                for (final entry in entries) {
+                                  if (entry['isCurrentUser'] == true) {
+                                    currentEntry = entry;
+                                    break;
+                                  }
+                                }
 
-                          return Column(
-                            children: [
-                              _buildMyLeaderboardRank(currentEntry),
-                              const SizedBox(height: 19),
-                              Expanded(
-                                child: entries.isEmpty
-                                    ? const Center(
-                                        child: Text('표시할 사용자가 없습니다.'),
-                                      )
-                                    : ListView.separated(
-                                        padding: EdgeInsets.zero,
-                                        itemCount: entries.length,
-                                        separatorBuilder: (_, __) =>
-                                            const SizedBox(height: 19),
-                                        itemBuilder: (context, index) =>
-                                            _buildLeaderboardCard(
-                                              entries[index],
+                                return Column(
+                                  children: [
+                                    _buildMyLeaderboardRank(currentEntry),
+                                    const SizedBox(height: 19),
+                                    Expanded(
+                                      child: entries.isEmpty
+                                          ? const Center(
+                                              child: Text('표시할 사용자가 없습니다.'),
+                                            )
+                                          : ListView.separated(
+                                              padding: EdgeInsets.zero,
+                                              itemCount: entries.length,
+                                              separatorBuilder: (_, __) =>
+                                                  const SizedBox(height: 19),
+                                              itemBuilder: (context, index) =>
+                                                  _buildLeaderboardCard(
+                                                    entries[index],
+                                                    onUserChanged: () {
+                                                      if (!context.mounted) {
+                                                        return;
+                                                      }
+                                                      setSheetState(() {
+                                                        leaderboardFuture =
+                                                            _loadShareLeaderboard();
+                                                      });
+                                                    },
+                                                  ),
                                             ),
-                                      ),
-                              ),
-                            ],
-                          );
-                        },
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
                       ),
                     ),
                   ],
@@ -2725,6 +2778,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
       height: 52,
       child: ElevatedButton(
         onPressed: () async {
+          if (!await TermsConsent.ensureAccepted(context) || !mounted) return;
           final fallbackName = _deviceId != null
               ? generateNickname(_deviceId!)
               : '';
@@ -2764,6 +2818,26 @@ class _MyPageScreenState extends State<MyPageScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildLegalLinks() {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        for (final document in LegalDocument.values)
+          TextButton(
+            onPressed: () => LegalPage.open(context, document),
+            child: Text(
+              document.title,
+              style: const TextStyle(
+                color: Color(0xFF757575),
+                fontSize: 13,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+      ],
     );
   }
 

@@ -60,8 +60,11 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `search_page.dart` | `SearchScreen` — 저자/본문/주제 탭 검색 |
 | `like_page.dart` | `BookmarkScreen` — 보관함 |
 | `setting_page.dart` | `MyPageScreen` — 프로필, 언어, 알림, 공유 등급, 랭킹, 명언 신청 |
-| `admin_page.dart` | `AdminPage` — 관리자 로그인, 명언 신청 승인/거절 |
+| `admin_page.dart` | `AdminPage` — 관리자 로그인, 명언 신청 승인/거절(탭 1) |
+| `admin_reports_view.dart` | `AdminReportsView` — 관리자 화면의 사용자 신고 처리(탭 2). 닉네임 초기화·사진 삭제·처리 완료 |
 | `admin_auth.dart` | `AdminAuth` — 관리자 로그인·로그아웃, 재로그인이 필요한 오류 판정 |
+| `user_report.dart` | `UserReport.showMenu()` — 공유 랭킹의 다른 사용자 신고·숨기기 메뉴 |
+| `legal_page.dart` | `LegalPage` — 개인정보처리방침·이용약관 화면. `TermsConsent.ensureAccepted()` — 닉네임·사진·명언 신청 전 약관 동의 |
 | `tutorial.dart` | 튜토리얼 오버레이·진행 상태 저장 |
 | `notification_service.dart` | 매일 명언 로컬 알림 |
 | `installation_identity.dart` | 설치 UUID 발급·보관, 이미지 경로용 공개 ID(`publicId`) 계산 |
@@ -123,10 +126,11 @@ RPC를 거쳐야 하는 작업:
 |-----|------|
 | `increment_share_count(p_device_id)` | `device_shares` 원자적 증가. 인자가 헤더의 설치 ID와 다르면 예외 |
 | `submit_quote_request(text, resoner, tag)` | 30회 공유 조건 검사와 카운터 30회 차감을 한 트랜잭션에서 수행. **직접 insert는 정책상 차단됨** |
-| `get_share_leaderboard()` | RLS 때문에 남의 `users` 행을 읽을 수 없어 랭킹은 함수로만 조회 |
+| `get_share_leaderboard()` | RLS 때문에 남의 `users` 행을 읽을 수 없어 랭킹은 함수로만 조회. 상대는 `public_id`로만 알려 주고, 숨긴 사용자는 순위를 유지한 채 이름·사진만 가린다 |
+| `report_user(p_public_id, p_reason)` / `set_user_hidden(p_public_id, p_hidden)` | 신고·숨기기. 저장 테이블(`private.user_reports`, `private.hidden_users`)은 앱에서 직접 접근할 수 없다. 신고하면 자동으로 숨겨지고, 하루 20건까지 가능하다 |
 | `get_quote_requesters()` | 게시된 신청 명언의 신청자 닉네임. 남의 `request_quotes`·`users` 행을 읽을 수 없어 함수로만 조회한다. `device_id`는 인증 수단이므로 결과에 넣지 않는다 |
 | `is_nickname_available(p_user_id)` | 중복 확인도 남의 행 조회가 필요 |
-| `is_admin` / `admin_get_pending_quotes` / `admin_approve_quote` / `admin_reject_quote` | 관리자 기능 전체. `authenticated`만 실행할 수 있고, 함수 안에서 `private.admins` 등록 여부를 다시 확인한다. `private` 스키마는 anon·authenticated에서 접근 불가 |
+| `is_admin` / `admin_get_pending_quotes` / `admin_approve_quote` / `admin_reject_quote` / `admin_get_user_reports` / `admin_reset_nickname` / `admin_remove_profile_image` / `admin_resolve_user_reports` | 관리자 기능 전체. `authenticated`만 실행할 수 있고, 함수 안에서 `private.admins` 등록 여부를 다시 확인한다. `private` 스키마는 anon·authenticated에서 접근 불가 |
 
 관리자 권한은 설치 ID가 아니라 **Supabase Auth 계정**으로 판정한다(마이그레이션 `20261229234500`). 기기를 바꾸거나 재설치해도 같은 계정으로 로그인하면 된다. 계정이 있어도 `private.admins`에 없으면 42501로 거절되므로, 공개 회원가입으로 만든 계정은 관리자가 될 수 없다.
 
@@ -136,6 +140,16 @@ RPC를 거쳐야 하는 작업:
 - `public` 스키마에 새로 만든 함수는 기본 권한으로 `anon`에도 EXECUTE가 부여된다. 관리자 함수를 추가할 때는 `revoke all ... from public, anon`까지 해야 한다.
 
 Storage는 `avatars` 버킷 하나를 쓰고 경로 규칙이 정책에 하드코딩되어 있다 — `profiles/{공개ID}.{ext}`, `quote_requests/{공개ID}/{신청ID}.{ext}`. `users.profile_image_url`도 자기 공개 ID 경로만 저장할 수 있다. 경로 형식을 바꾸면 RLS가 업로드를 거부한다. 버킷의 `allowed_mime_types`는 표준 MIME(`image/jpeg` 등)만 허용하므로 `contentType`을 `'image/$ext'`로 조합하면 `.jpg` 파일이 415로 거절된다. `ImageMime.fromExtension()`을 써야 한다.
+
+### 신고·약관·개인정보처리방침
+
+Google Play의 사용자 제작 콘텐츠 정책 때문에 둔 기능이다(마이그레이션 `20261230120000`).
+
+- **다른 사용자에게 보이는 내용을 새로 받는 기능을 추가하면** 입력 전에 `TermsConsent.ensureAccepted()`를 호출하고, 보이는 곳에서 신고할 수 있어야 한다.
+- 방침과 약관의 원본은 `docs/privacy-policy.md`, `docs/terms-of-service.md`다. 앱 번들에도 같은 파일이 들어가므로 따로 복사본을 만들지 않는다. `LegalPage`는 `#`·`##`·`-`만 해석하므로 표·굵은 글씨·링크 문법을 쓰면 기호가 그대로 보인다.
+- **수집하는 정보나 외부 SDK가 바뀌면 방침과 Play Console의 데이터 보안 설문을 함께 고친다.**
+- 신고가 들어와도 알림은 없다. 관리자가 관리자 화면의 "사용자 신고" 탭을 직접 확인해야 한다.
+- 신고된 사진은 앱이 Storage API로 파일을 먼저 지우고 DB 연결을 끊는다. SQL로는 Storage 파일을 지울 수 없다.
 
 ### 마이그레이션 운영
 

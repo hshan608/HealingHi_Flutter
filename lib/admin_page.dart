@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'admin_auth.dart';
+import 'admin_reports_view.dart';
 import 'typographic_quotes.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -180,33 +181,53 @@ class _AdminPageState extends State<AdminPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      appBar: AppBar(
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
         backgroundColor: const Color(0xFFF5F5F5),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black87),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          _isLoggedIn ? '명언 신청 관리' : '관리자 로그인',
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: Colors.black87,
+        appBar: AppBar(
+          backgroundColor: const Color(0xFFF5F5F5),
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.black87),
+            onPressed: () => Navigator.pop(context),
           ),
-        ),
-        actions: [
-          if (_isLoggedIn)
-            IconButton(
-              icon: const Icon(Icons.logout, color: Colors.black87),
-              tooltip: '로그아웃',
-              onPressed: _logout,
+          title: Text(
+            _isLoggedIn ? '관리자' : '관리자 로그인',
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.black87,
             ),
-        ],
+          ),
+          actions: [
+            if (_isLoggedIn)
+              IconButton(
+                icon: const Icon(Icons.logout, color: Colors.black87),
+                tooltip: '로그아웃',
+                onPressed: _logout,
+              ),
+          ],
+          bottom: _isLoggedIn
+              ? const TabBar(
+                  labelColor: Color(0xFF81A684),
+                  indicatorColor: Color(0xFF81A684),
+                  tabs: [
+                    Tab(text: '명언 신청'),
+                    Tab(text: '사용자 신고'),
+                  ],
+                )
+              : null,
+        ),
+        body: _isLoggedIn
+            ? TabBarView(
+                children: [
+                  _buildAdminList(),
+                  AdminReportsView(onError: _handleRequestError),
+                ],
+              )
+            : _buildLoginForm(),
       ),
-      body: _isLoggedIn ? _buildAdminList() : _buildLoginForm(),
     );
   }
 

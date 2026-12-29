@@ -132,6 +132,9 @@ flutter:
     - assets/
     - assets/icon/
     - assets/resoner/
+    # 스토어에 등록하는 웹페이지와 같은 파일을 앱에서도 보여 준다(LegalPage).
+    - docs/privacy-policy.md
+    - docs/terms-of-service.md
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
