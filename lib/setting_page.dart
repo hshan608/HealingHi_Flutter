@@ -766,7 +766,8 @@ class _QuoteRequestPageState extends State<_QuoteRequestPage> {
         excludeFromSemantics: true,
       ),
       title: '명언 신청 완료',
-      message: '관리자 검토 후 등록됩니다.\n신청용 공유 카운트만 0회로 초기화됩니다.',
+      message:
+          '관리자 검토 후 등록됩니다.\n신청용 공유 카운트가 $_quoteRequestShareRequirement회 차감됩니다.',
       primaryLabel: '확인',
     );
     if (!mounted) return;
@@ -3342,7 +3343,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                 isSubmitted = true;
                               });
                               if (mounted) {
-                                setState(() => _quoteRequestShareCount = 0);
+                                setState(
+                                  () => _quoteRequestShareCount -=
+                                      _quoteRequestShareRequirement,
+                                );
                               }
                             } catch (e) {
                               if (context.mounted) {

@@ -118,7 +118,7 @@ RPC를 거쳐야 하는 작업:
 | RPC | 이유 |
 |-----|------|
 | `increment_share_count(p_device_id)` | `device_shares` 원자적 증가. 인자가 헤더의 설치 ID와 다르면 예외 |
-| `submit_quote_request(text, resoner, tag)` | 30회 공유 조건 검사와 카운터 리셋을 한 트랜잭션에서 수행. **직접 insert는 정책상 차단됨** |
+| `submit_quote_request(text, resoner, tag)` | 30회 공유 조건 검사와 카운터 30회 차감을 한 트랜잭션에서 수행. **직접 insert는 정책상 차단됨** |
 | `get_share_leaderboard()` | RLS 때문에 남의 `users` 행을 읽을 수 없어 랭킹은 함수로만 조회 |
 | `is_nickname_available(p_user_id)` | 중복 확인도 남의 행 조회가 필요 |
 | `is_admin` / `admin_get_pending_quotes` / `admin_approve_quote` / `admin_reject_quote` | 관리자 기능 전체. `authenticated`만 실행할 수 있고, 함수 안에서 `private.admins` 등록 여부를 다시 확인한다. `private` 스키마는 anon·authenticated에서 접근 불가 |
@@ -145,7 +145,7 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 `device_shares`에 카운터가 **두 개** 있고 역할이 다르다.
 
 - `share_count` — 누적. 절대 줄지 않는다. 공유 등급과 랭킹의 근거.
-- `quote_request_share_count` — 명언 신청용. 신청이 성공하면 서버에서 0으로 리셋된다.
+- `quote_request_share_count` — 명언 신청용. 신청이 성공하면 서버에서 30만 차감되고 남은 횟수는 다음 신청에 이어진다(마이그레이션 `20261230001500`).
 
 게이트 조건:
 
