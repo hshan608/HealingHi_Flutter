@@ -120,6 +120,7 @@ RPC를 거쳐야 하는 작업:
 | `increment_share_count(p_device_id)` | `device_shares` 원자적 증가. 인자가 헤더의 설치 ID와 다르면 예외 |
 | `submit_quote_request(text, resoner, tag)` | 30회 공유 조건 검사와 카운터 30회 차감을 한 트랜잭션에서 수행. **직접 insert는 정책상 차단됨** |
 | `get_share_leaderboard()` | RLS 때문에 남의 `users` 행을 읽을 수 없어 랭킹은 함수로만 조회 |
+| `get_quote_requesters()` | 게시된 신청 명언의 신청자 닉네임. 남의 `request_quotes`·`users` 행을 읽을 수 없어 함수로만 조회한다. `device_id`는 인증 수단이므로 결과에 넣지 않는다 |
 | `is_nickname_available(p_user_id)` | 중복 확인도 남의 행 조회가 필요 |
 | `is_admin` / `admin_get_pending_quotes` / `admin_approve_quote` / `admin_reject_quote` | 관리자 기능 전체. `authenticated`만 실행할 수 있고, 함수 안에서 `private.admins` 등록 여부를 다시 확인한다. `private` 스키마는 anon·authenticated에서 접근 불가 |
 
@@ -165,7 +166,7 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 
 - 명언 ID는 코드 전반에서 `String`으로 다룬다. `_extractQuoteId()`가 `id ?? idx`를 문자열로 변환하는 이유다.
 - 홈 화면은 `req_` 접두어를 가진 명언을 골라 `request_quote_images`에서 저자 이미지를 별도 조회한다.
-- 자신이 신청해 게시된 명언은 카드에 파란 테두리와 "내가 신청한 명언" 배지가 붙는다(`_ownRequestQuoteIds`).
+- 자신이 신청해 게시된 명언은 카드에 파란 테두리와 "내가 신청한 명언" 배지가 붙는다(`_ownRequestQuoteIds`). 다른 사람이 신청한 명언은 테두리 없이 회색 배지에 신청자 닉네임이 붙는다(`_requesterNicknames`, 홈 화면만). 닉네임 조회가 실패하면 배지만 빠지고 목록은 그대로 표시된다.
 - 새로 승인된 내 신청 명언은 **처음 확인하는 홈 목록에서만** 맨 위에 고정된다(`pinQuotesToTop`). 판정은 게시 안내 팝업과 같은 값(SharedPreferences `seen_own_request_quote_ids`)을 쓰며, 팝업을 닫으면 확인한 것으로 저장되어 다음 로드부터 무작위 순서에 섞인다. `test/home_quote_order_test.dart`가 이 동작을 고정한다.
 
 ### 광고
