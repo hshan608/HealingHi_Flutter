@@ -113,7 +113,8 @@ class RankSparkle extends StatelessWidget {
   /// 효과 영역 폭. Figma 배치 크기(194~218) 중간값. 높이는 GIF 원본 비율을 따른다.
   final double width;
 
-  /// GIF 원본 크기 250×220의 가로세로 비.
+  /// 시안 GIF 크기 250×220의 가로세로 비. mist GIF는 확대해도 깨지지 않도록
+  /// 같은 비율의 1000×880으로 다시 그린 것이다.
   static const double aspectRatio = 250 / 220;
 
   @override
