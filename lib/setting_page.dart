@@ -199,10 +199,13 @@ class _QuoteRequestPageState extends State<_QuoteRequestPage> {
         author: _authorController.text.trim(),
         category: _selectedCategory!,
       );
-      if (_selectedImage != null) {
+      // 잘라낸 사진은 cache 폴더에 있어 저장 공간이 부족하면 OS가 지울 수 있다.
+      // 파일을 다시 읽지 않고 선택할 때 읽어 둔 내용을 올린다.
+      final image = _selectedImage;
+      final bytes = _imagePreviewBytes;
+      if (image != null && bytes != null) {
         try {
-          final bytes = await File(_selectedImage!.path).readAsBytes();
-          final fileExt = ImageMime.extensionOf(_selectedImage!.path);
+          final fileExt = ImageMime.extensionOf(image.path);
           final filePath =
               'quote_requests/${InstallationIdentity.publicId}/$requestQuoteId.$fileExt';
 
