@@ -104,7 +104,7 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `users` | 자기 행 select/insert/update |
 | `users_quotes` | 자기 행 select/insert/update/delete |
 | `device_shares` | 자기 행 select만 실질적 사용 (증가는 RPC) |
-| `request_quotes` | `select (id)`만. **INSERT 정책이 삭제되어 직접 insert 불가** |
+| `request_quotes` | 자기 신청의 `select (id, device_id)`만(`device_id`는 `request_quote_images` 정책의 하위 쿼리가 요구한다. 빼면 이미지 조회가 42501로 실패해 홈·검색이 통째로 비어 보인다). **INSERT 정책이 삭제되어 직접 insert 불가** |
 | `request_quote_images` | 자기 신청 또는 이미 게시된 신청의 이미지 |
 
 RPC를 거쳐야 하는 작업:
