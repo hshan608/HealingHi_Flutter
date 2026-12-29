@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'installation_identity.dart';
 import 'quote_share.dart';
 import 'request_quote_images.dart';
+import 'request_quote_requester.dart';
 import 'resoner_image_helper.dart';
 import 'typographic_quotes.dart';
 import 'tutorial.dart';
@@ -31,6 +32,8 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
   String? _deviceId;
   int? _userIdx;
   Map<String, String> _requestQuoteImages = {}; // 'req_42' -> image_url
+  Set<String> _ownRequestQuoteIds = {};
+  Map<String, String> _requesterNicknames = {}; // 'req_42' -> 신청자 닉네임
   Map<String, dynamic>? _tutorialSampleQuote;
 
   @override
@@ -129,6 +132,8 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
         return;
       }
 
+      final ownIdsFuture = RequestQuoteRequester.loadOwnIds();
+      final nicknamesFuture = RequestQuoteRequester.loadNicknames();
       final quotes = await supabase
           .from('quotes')
           .select()
@@ -143,7 +148,10 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
       // 신청 명언 이미지는 부가 정보라, 조회에 실패해도 목록은 그대로 표시한다.
       _requestQuoteImages =
           await RequestQuoteImages.load(quoteList) ?? _requestQuoteImages;
+      _ownRequestQuoteIds = await ownIdsFuture ?? _ownRequestQuoteIds;
+      _requesterNicknames = await nicknamesFuture ?? _requesterNicknames;
 
+      if (!mounted) return;
       setState(() {
         _savedQuotes
           ..clear()
@@ -283,6 +291,9 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
                               quote['imagefile']?.toString(),
                               quote['resoner_eng']?.toString(),
                             );
+                            final isOwnRequest = _ownRequestQuoteIds.contains(
+                              quoteId,
+                            );
                             return _AnimatedBookmarkCard(
                               key: ValueKey(
                                 isSample ? 'tutorial_sample' : quoteId,
@@ -298,6 +309,10 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
                               requestImageUrl: resonerImagePath == null
                                   ? _requestQuoteImages[quoteId]
                                   : null,
+                              isOwnRequest: isOwnRequest,
+                              requestBadgeLabel: isOwnRequest
+                                  ? RequestQuoteRequester.ownLabel
+                                  : _requesterNicknames[quoteId],
                               isTutorialTarget: index == 0,
                               isSample: isSample,
                               onRemoveFromDB: _deleteFromSupabase,
@@ -331,6 +346,10 @@ class _AnimatedBookmarkCard extends StatefulWidget {
   final String? tag;
   final String? resonerImagePath;
   final String? requestImageUrl;
+  final bool isOwnRequest;
+
+  /// 신청 배지 문구. 신청 명언이 아니면 null이고 배지를 그리지 않는다.
+  final String? requestBadgeLabel;
   final bool isTutorialTarget;
   final bool isSample;
   final Future<void> Function(String?) onRemoveFromDB;
@@ -345,6 +364,8 @@ class _AnimatedBookmarkCard extends StatefulWidget {
     this.tag,
     this.resonerImagePath,
     this.requestImageUrl,
+    this.isOwnRequest = false,
+    this.requestBadgeLabel,
     required this.isTutorialTarget,
     this.isSample = false,
     required this.onRemoveFromDB,
@@ -430,6 +451,10 @@ class _AnimatedBookmarkCardState extends State<_AnimatedBookmarkCard>
 
   @override
   Widget build(BuildContext context) {
+    final requestBadge = RequestQuoteRequester.badge(
+      isOwn: widget.isOwnRequest,
+      label: widget.requestBadgeLabel,
+    );
     // SizeTransition이 하단 margin까지 포함해 접으므로 카드 간격도 함께 사라진다.
     return SizeTransition(
       sizeFactor: _collapseAnimation,
@@ -440,10 +465,16 @@ class _AnimatedBookmarkCardState extends State<_AnimatedBookmarkCard>
           opacity: _fadeAnimation,
           child: Container(
             margin: const EdgeInsets.only(bottom: 18),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 23),
+            padding: EdgeInsets.symmetric(
+              horizontal: widget.isOwnRequest ? 12 : 16,
+              vertical: 23,
+            ),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(25),
+              border: widget.isOwnRequest
+                  ? RequestQuoteRequester.ownCardBorder
+                  : null,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -486,15 +517,21 @@ class _AnimatedBookmarkCardState extends State<_AnimatedBookmarkCard>
                       ),
                     ),
                     const SizedBox(width: 15),
-                    Expanded(
-                      child: Text(
+                    ...RequestQuoteRequester.nameWithBadge(
+                      name: Text(
                         widget.title,
+                        // 배지가 있으면 폭이 좁으므로 홈과 같이 한 줄로 줄인다.
+                        maxLines: requestBadge.isEmpty ? null : 1,
+                        overflow: requestBadge.isEmpty
+                            ? null
+                            : TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
                           color: Colors.black,
                         ),
                       ),
+                      badge: requestBadge,
                     ),
                   ],
                 ),

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// 신청 명언(`req_<신청 ID>`)의 신청자 정보 조회와 카드 표시. 홈·검색이 함께 쓴다.
+/// 신청 명언(`req_<신청 ID>`)의 신청자 정보 조회와 카드 표시. 홈·검색·보관함이 함께 쓴다.
 ///
 /// 신청자 정보는 부가 정보이므로 조회가 실패해도 예외를 던지지 않고 `null`을 돌려준다.
 /// 호출부는 `null`일 때 기존 값을 유지하고 명언 목록은 그대로 표시한다.
@@ -12,7 +12,14 @@ class RequestQuoteRequester {
   /// 내가 신청한 명언의 배지·카드 테두리 색
   static const Color ownColor = Color(0xFF538CD2);
 
-  /// 홈 카드의 내 신청 배지 문구. 검색에서는 닉네임을 모를 때만 쓴다.
+  /// 홈·보관함 카드에서 내 신청을 나타내는 좌우 테두리. 두께가 4이므로 카드의 좌우
+  /// 패딩을 그만큼 줄여 내용 위치를 맞춘다.
+  static const Border ownCardBorder = Border(
+    left: BorderSide(color: ownColor, width: 4),
+    right: BorderSide(color: ownColor, width: 4),
+  );
+
+  /// 홈·보관함 카드의 내 신청 배지 문구. 검색에서는 닉네임을 모를 때만 쓴다.
   static const String ownLabel = '내가 신청한 명언';
 
   /// 내가 신청한 명언 ID(`req_42`). 승인 대기 중인 신청도 포함한다.

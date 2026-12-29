@@ -538,18 +538,7 @@ class _HomeScreenState extends State<HomeScreen> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(25),
-            border: isOwnRequest
-                ? const Border(
-                    left: BorderSide(
-                      color: RequestQuoteRequester.ownColor,
-                      width: 4,
-                    ),
-                    right: BorderSide(
-                      color: RequestQuoteRequester.ownColor,
-                      width: 4,
-                    ),
-                  )
-                : null,
+            border: isOwnRequest ? RequestQuoteRequester.ownCardBorder : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
