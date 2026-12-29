@@ -1,4 +1,4 @@
-package com.example.healing_hi
+package com.healinghi.app
 
 import io.flutter.embedding.android.FlutterActivity
 

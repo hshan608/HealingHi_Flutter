@@ -1,0 +1,7 @@
+# 이 파일을 android/key.properties로 복사한 뒤 실제 값으로 채운다.
+# key.properties와 *.jks는 gitignore 대상이다. 절대 커밋하지 않는다.
+# storeFile은 절대 경로로 적고, Windows에서도 역슬래시 대신 / 를 쓴다.
+storeFile=C:/Users/your-name/healinghi-upload.jks
+storePassword=your-password
+keyAlias=upload
+keyPassword=your-password

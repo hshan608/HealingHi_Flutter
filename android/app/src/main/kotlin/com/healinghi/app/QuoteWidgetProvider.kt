@@ -1,4 +1,4 @@
-package com.example.healing_hi
+package com.healinghi.app
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -14,7 +14,7 @@ import kotlin.random.Random
 class QuoteWidgetProvider : AppWidgetProvider() {
 
     companion object {
-        private const val WIDGET_REFRESH_ACTION = "com.example.healing_hi.WIDGET_REFRESH"
+        private const val WIDGET_REFRESH_ACTION = "com.healinghi.app.WIDGET_REFRESH"
         private const val PREFS_NAME = "HomeWidgetPreferences"
         private const val QUOTE_DATA_KEY = "quote_data"
     }
