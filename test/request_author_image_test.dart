@@ -39,7 +39,7 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({
-      'healing_hi_installation_id_v1': 'installation-id',
+      'healing_hi_installation_id_v2': 'installation-id',
     });
     try {
       await InstallationIdentity.initialize();

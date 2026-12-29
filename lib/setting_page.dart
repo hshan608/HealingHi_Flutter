@@ -204,7 +204,7 @@ class _QuoteRequestPageState extends State<_QuoteRequestPage> {
           final bytes = await File(_selectedImage!.path).readAsBytes();
           final fileExt = ImageMime.extensionOf(_selectedImage!.path);
           final filePath =
-              'quote_requests/${InstallationIdentity.id}/$requestQuoteId.$fileExt';
+              'quote_requests/${InstallationIdentity.publicId}/$requestQuoteId.$fileExt';
 
           await supabase.storage
               .from('avatars')
@@ -1085,7 +1085,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
       // 파일 읽기
       final bytes = await File(croppedFile.path).readAsBytes();
       final fileExt = ImageMime.extensionOf(croppedFile.path);
-      final fileName = '$_deviceId.$fileExt';
+      final fileName = '${InstallationIdentity.publicId}.$fileExt';
       final filePath = 'profiles/$fileName';
 
       // Supabase Storage에 업로드
@@ -1215,9 +1215,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
   }
 
   String? _currentProfileImageStoragePath() {
-    final deviceId = _deviceId;
     final uri = Uri.tryParse(_profileImageUrl.trim());
-    if (deviceId == null || uri == null) return null;
+    if (uri == null) return null;
 
     final segments = uri.pathSegments;
     final bucketIndex = segments.indexOf('avatars');
@@ -1226,7 +1225,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
     final storagePath = segments.sublist(bucketIndex + 1).join('/');
     final fileName = storagePath.split('/').last;
     if (!storagePath.startsWith('profiles/') ||
-        !fileName.startsWith('$deviceId.')) {
+        !fileName.startsWith('${InstallationIdentity.publicId}.')) {
       return null;
     }
 
@@ -3309,7 +3308,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                     selectedImage!.path,
                                   );
                                   final filePath =
-                                      'quote_requests/${InstallationIdentity.id}/$requestQuoteId.$fileExt';
+                                      'quote_requests/${InstallationIdentity.publicId}/$requestQuoteId.$fileExt';
 
                                   await supabase.storage
                                       .from('avatars')

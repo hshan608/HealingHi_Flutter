@@ -64,7 +64,7 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `admin_auth.dart` | `AdminAuth` — 관리자 로그인·로그아웃, 재로그인이 필요한 오류 판정 |
 | `tutorial.dart` | 튜토리얼 오버레이·진행 상태 저장 |
 | `notification_service.dart` | 매일 명언 로컬 알림 |
-| `installation_identity.dart` | 설치 UUID 발급·보관 |
+| `installation_identity.dart` | 설치 UUID 발급·보관, 이미지 경로용 공개 ID(`publicId`) 계산 |
 | `resoner_image_helper.dart` | 저자 이미지 자산 해석 |
 | `quote_share.dart` | 명언 카드 이미지 캡처·공유 공용 로직(`QuoteShare`, `QuoteShareCard`). 홈·보관함이 함께 사용 |
 | `request_quote_images.dart` | `RequestQuoteImages.load()` — 신청 명언(`req_`) 저자 이미지 URL 일괄 조회. 홈·검색·보관함이 함께 사용. 조회 실패 시 예외 대신 `null`을 돌려줘 명언 목록은 그대로 표시된다. 화면에서 `request_quote_images`를 직접 조회하지 않는다. `byAuthor()`는 저자 단위 화면(검색의 저자 목록·팝업)용이며, 내장 저자 이미지가 없을 때만 쓴다. `withAuthorInfo()`는 신청 명언에 같은 이름의 기존 저자 정보(`resoner_eng`·`imagefile`)를 채워 기존 사진을 찾게 한다 |
@@ -98,6 +98,8 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 
 - `users.device_id`, `device_shares.device_id`, `request_quotes.device_id` 컬럼에 들어가는 값은 하드웨어 ID가 아니라 이 **설치 UUID**다. 컬럼명이 `device_id`인 것은 과거 스키마의 잔재다.
 - `Supabase.instance.client` 이외의 클라이언트를 새로 만들면 헤더가 빠져 모든 읽기·쓰기가 조용히 빈 결과를 내거나 실패한다.
+- **설치 ID(`InstallationIdentity.id`)는 인증 수단이므로 이미지 URL·RPC 결과 등 남이 볼 수 있는 곳에 넣지 않는다.** 공개되는 곳에는 단방향 해시인 `InstallationIdentity.publicId`를 쓴다. DB의 `public.request_public_id()`와 계산식이 같아야 하며(`test/installation_identity_test.dart`가 값을 고정한다), 한쪽만 바꾸면 모든 이미지 업로드가 RLS로 거부된다.
+- secure storage 키는 `healing_hi_installation_id_v2`다. v1 ID는 공개 이미지 URL에 노출된 적이 있어 정식 출시 전에 폐기했다. 출시 후 키를 바꾸면 모든 사용자가 데이터를 잃는다.
 - `device_info_plus`는 이제 **legacy 이관 용도로만** 남아 있다. 앱 시작 시 `claim_legacy_installation` RPC가 구버전 하드웨어 ID 기반 행을 새 UUID로 옮기며, 이 함수는 **2026-10-01 UTC 이후 항상 false를 반환**한다(마이그레이션 `202607280002` 참조).
 - 앱 재설치로 secure storage가 비워지면 새 사용자가 된다. 이전 보관함·공유 카운트는 복구 경로가 없다.
 
@@ -132,7 +134,7 @@ RPC를 거쳐야 하는 작업:
 - 세션은 기기에 저장되어 앱을 다시 켜도 유지된다. 로그인 중에는 관리자의 **모든 요청이 `authenticated` 역할**로 나가므로, RLS 정책과 GRANT를 추가할 때 `anon`에만 주면 관리자 기기에서만 화면이 비어 보인다.
 - `public` 스키마에 새로 만든 함수는 기본 권한으로 `anon`에도 EXECUTE가 부여된다. 관리자 함수를 추가할 때는 `revoke all ... from public, anon`까지 해야 한다.
 
-Storage는 `avatars` 버킷 하나를 쓰고 경로 규칙이 정책에 하드코딩되어 있다 — `profiles/{설치ID}.{ext}`, `quote_requests/{설치ID}/{신청ID}.{ext}`. 경로 형식을 바꾸면 RLS가 업로드를 거부한다. 버킷의 `allowed_mime_types`는 표준 MIME(`image/jpeg` 등)만 허용하므로 `contentType`을 `'image/$ext'`로 조합하면 `.jpg` 파일이 415로 거절된다. `ImageMime.fromExtension()`을 써야 한다.
+Storage는 `avatars` 버킷 하나를 쓰고 경로 규칙이 정책에 하드코딩되어 있다 — `profiles/{공개ID}.{ext}`, `quote_requests/{공개ID}/{신청ID}.{ext}`. `users.profile_image_url`도 자기 공개 ID 경로만 저장할 수 있다. 경로 형식을 바꾸면 RLS가 업로드를 거부한다. 버킷의 `allowed_mime_types`는 표준 MIME(`image/jpeg` 등)만 허용하므로 `contentType`을 `'image/$ext'`로 조합하면 `.jpg` 파일이 415로 거절된다. `ImageMime.fromExtension()`을 써야 한다.
 
 ### 마이그레이션 운영
 
