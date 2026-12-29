@@ -114,7 +114,7 @@ class RankSparkle extends StatelessWidget {
   final double width;
 
   /// 시안 GIF 크기 250×220의 가로세로 비. mist GIF는 확대해도 깨지지 않도록
-  /// 같은 비율의 1000×880으로 다시 그린 것이다.
+  /// 같은 비율의 1000×880으로, star WebP는 750×660으로 다시 그린 것이다.
   static const double aspectRatio = 250 / 220;
 
   @override
