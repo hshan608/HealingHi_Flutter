@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healing_hi/request_quote_requester.dart';
 import 'package:healing_hi/resoner_image_helper.dart';
@@ -13,7 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
-  const ownLabel = '내가 신청한 명언';
+  const ownNickname = '내닉네임';
   const nickname = '사랑스러운여행자1234';
 
   var requesterStatus = 200;
@@ -48,7 +49,7 @@ void main() {
             {'id': 16},
           ],
           'get_quote_requesters' => [
-            {'quote_id': 'req_16', 'nickname': '내닉네임'},
+            {'quote_id': 'req_16', 'nickname': ownNickname},
             {'quote_id': 'req_17', 'nickname': nickname},
           ],
           _ => <Object>[],
@@ -82,38 +83,70 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  /// [content] 문장이 들어 있는 명언 카드의 장식
-  BoxDecoration cardOf(WidgetTester tester, String content) {
-    final cards = tester.widgetList<Container>(
-      find.ancestor(
+  /// [content] 문장이 들어 있는 명언 카드(테두리가 있는 가장 가까운 Container)
+  Finder cardOf(String content) => find
+      .ancestor(
         of: find.textContaining(content, findRichText: true).first,
-        matching: find.byType(Container),
-      ),
-    );
-    return cards
-        .map((card) => card.decoration)
-        .whereType<BoxDecoration>()
-        .firstWhere((decoration) => decoration.border != null);
-  }
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration! as BoxDecoration).border != null,
+        ),
+      )
+      .first;
+
+  /// 내 신청 카드의 좌우 파란 막대
+  final ownBars = find.byWidgetPredicate(
+    (widget) =>
+        widget is DecoratedBox &&
+        widget.decoration is BoxDecoration &&
+        (widget.decoration as BoxDecoration).color ==
+            RequestQuoteRequester.ownColor,
+  );
 
   void expectBadges(WidgetTester tester) {
     expect(tester.takeException(), isNull);
-    expect(find.text('내닉네임'), findsNothing);
 
-    final own = tester.widget<Text>(find.text(ownLabel));
+    // 내 신청도 닉네임으로 표시하고 파란색과 좌우 막대로 구분한다.
+    expect(find.text(RequestQuoteRequester.ownLabel), findsNothing);
+    final own = tester.widget<Text>(find.text(ownNickname));
     expect(own.style!.color, const Color(0xFF538CD2));
+    final ownCard = tester.getRect(cardOf('나의 문장'));
+    expect(ownBars, findsNWidgets(2));
+    final left = tester.getRect(ownBars.first);
+    final right = tester.getRect(ownBars.last);
     expect(
-      cardOf(tester, '나의 문장').border,
-      Border.all(color: RequestQuoteRequester.ownColor),
+      left,
+      Rect.fromLTRB(
+        ownCard.left - 2,
+        ownCard.top + 1,
+        ownCard.left + 12,
+        ownCard.bottom - 1,
+      ),
+    );
+    expect(
+      right,
+      Rect.fromLTRB(
+        ownCard.right - 12,
+        ownCard.top + 1,
+        ownCard.right + 2,
+        ownCard.bottom - 1,
+      ),
     );
 
     final other = tester.widget<Text>(find.text(nickname));
     expect(other.style!.color, const Color(0xFFA6A6A6));
-    for (final content in ['남의 문장', '일반 문장']) {
-      expect(
-        cardOf(tester, content).border,
-        isNot(Border.all(color: RequestQuoteRequester.ownColor)),
-      );
+
+    // 배지는 본문·저자명 오른쪽, 카드 안쪽에 놓인다.
+    for (final (content, label) in [
+      ('나의 문장', ownNickname),
+      ('남의 문장', nickname),
+    ]) {
+      final card = tester.getRect(cardOf(content));
+      final badge = tester.getRect(find.text(label));
+      expect(badge.left, greaterThan(card.center.dx));
+      expect(badge.right, lessThanOrEqualTo(card.right - 16));
     }
   }
 
@@ -121,6 +154,12 @@ void main() {
     requesterStatus = 200;
     await search(tester, tab: '본문', query: '문장');
     expectBadges(tester);
+    // 배지가 있어도 저자명은 잘리지 않는다.
+    for (final author in tester.renderObjectList<RenderParagraph>(
+      find.text('테스트 저자'),
+    )) {
+      expect(author.didExceedMaxLines, isFalse);
+    }
   });
 
   for (final (tab, item) in [('저자', '테스트 저자'), ('주제', '테스트 주제')]) {
@@ -141,7 +180,8 @@ void main() {
       find.textContaining('문장', findRichText: true),
       findsAtLeastNWidgets(3),
     );
-    expect(find.text(ownLabel), findsOneWidget);
+    // 내 닉네임을 모르면 홈과 같은 문구로 대신한다.
+    expect(find.text(RequestQuoteRequester.ownLabel), findsOneWidget);
     expect(find.text(nickname), findsNothing);
   });
 }

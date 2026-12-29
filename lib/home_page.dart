@@ -132,8 +132,9 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final response = await supabase.from('quotes').select();
 
-      final list = List<Map<String, dynamic>>.from(response);
-      list.shuffle(Random());
+      final quotes = List<Map<String, dynamic>>.from(response);
+      final list = RequestQuoteImages.withAuthorInfo(quotes, references: quotes)
+        ..shuffle(Random());
 
       // 승인된 신청 명언은 quotes 테이블에 req_<id> 형식으로 저장된다.
       final ownRequestQuoteIds = await ownIdsFuture ?? _ownRequestQuoteIds;
@@ -474,15 +475,16 @@ class _HomeScreenState extends State<HomeScreen> {
         width: 50,
         height: 50,
         color: const Color(0xFFF0F0F0),
-        child: requestImageUrl != null
-            ? Image.network(
-                requestImageUrl,
+        // 이미 사진이 있는 저자는 신청 때 올린 사진보다 기존 사진을 우선한다.
+        child: resolvedImagePath != null
+            ? Image.asset(
+                resolvedImagePath,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) => fallback,
               )
-            : resolvedImagePath != null
-            ? Image.asset(
-                resolvedImagePath,
+            : requestImageUrl != null
+            ? Image.network(
+                requestImageUrl,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) => fallback,
               )
@@ -500,15 +502,14 @@ class _HomeScreenState extends State<HomeScreen> {
     String? resonerEng,
     bool isTutorialTarget,
   ) {
-    final resolvedImagePath =
-        quoteId != null && _requestQuoteImages.containsKey(quoteId)
-        ? null
-        : ResonerImageHelper.resolve(imageFile, resonerEng);
+    final resolvedImagePath = ResonerImageHelper.resolve(imageFile, resonerEng);
     final isOwnRequest =
         quoteId != null && _ownRequestQuoteIds.contains(quoteId);
     final requestBadge = RequestQuoteRequester.badge(
       isOwn: isOwnRequest,
-      nickname: _requesterNicknames[quoteId],
+      label: isOwnRequest
+          ? RequestQuoteRequester.ownLabel
+          : _requesterNicknames[quoteId],
     );
     return _AnimatedCardItem(
       child: GestureDetector(
@@ -561,8 +562,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     resolvedImagePath: resolvedImagePath,
                   ),
                   const SizedBox(width: 15),
-                  Expanded(
-                    child: Text(
+                  // Figma: 이름 → 배지 아이콘 → 배지 텍스트 간격 모두 15
+                  ...RequestQuoteRequester.nameWithBadge(
+                    name: Text(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -572,12 +574,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: Colors.black,
                       ),
                     ),
+                    badge: requestBadge,
                   ),
-                  if (requestBadge.isNotEmpty) ...[
-                    // Figma: 이름 → 배지 아이콘 → 배지 텍스트 간격 모두 15
-                    const SizedBox(width: 15),
-                    ...requestBadge,
-                  ],
                 ],
               ),
               const SizedBox(height: 18),

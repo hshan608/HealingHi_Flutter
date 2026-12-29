@@ -134,7 +134,11 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
           .select()
           .inFilter('id', quoteIds);
 
-      final quoteList = List<Map<String, dynamic>>.from(quotes);
+      final savedQuotes = List<Map<String, dynamic>>.from(quotes);
+      final quoteList = RequestQuoteImages.withAuthorInfo(
+        savedQuotes,
+        references: await RequestQuoteImages.loadAuthorReferences(savedQuotes),
+      );
 
       // 신청 명언 이미지는 부가 정보라, 조회에 실패해도 목록은 그대로 표시한다.
       _requestQuoteImages =
@@ -275,6 +279,10 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
                             final quote = displayQuotes[index];
                             final quoteId = quote['id']?.toString();
                             final isSample = sampleQuote != null && index == 0;
+                            final resonerImagePath = ResonerImageHelper.resolve(
+                              quote['imagefile']?.toString(),
+                              quote['resoner_eng']?.toString(),
+                            );
                             return _AnimatedBookmarkCard(
                               key: ValueKey(
                                 isSample ? 'tutorial_sample' : quoteId,
@@ -285,11 +293,11 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
                               ),
                               quoteId: quoteId,
                               tag: quote['tag_kr']?.toString(),
-                              resonerImagePath: ResonerImageHelper.resolve(
-                                quote['imagefile']?.toString(),
-                                quote['resoner_eng']?.toString(),
-                              ),
-                              requestImageUrl: _requestQuoteImages[quoteId],
+                              resonerImagePath: resonerImagePath,
+                              // 신청 사진은 기존 사진이 없는 저자에게만 쓴다.
+                              requestImageUrl: resonerImagePath == null
+                                  ? _requestQuoteImages[quoteId]
+                                  : null,
                               isTutorialTarget: index == 0,
                               isSample: isSample,
                               onRemoveFromDB: _deleteFromSupabase,

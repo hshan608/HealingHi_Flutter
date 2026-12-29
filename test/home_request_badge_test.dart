@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healing_hi/home_page.dart';
@@ -41,7 +42,7 @@ void main() {
           'quotes' => [
             {'id': '10001', 'text_kr': '일반 명언', 'resoner_kr': '저자 1'},
             {'id': 'req_16', 'text_kr': '내 명언', 'resoner_kr': '저자 2'},
-            {'id': 'req_17', 'text_kr': '남의 명언', 'resoner_kr': '저자 3'},
+            {'id': 'req_17', 'text_kr': '남의 명언', 'resoner_kr': '앙드레 지드'},
             {'id': 'req_18', 'text_kr': '긴 닉네임 명언', 'resoner_kr': '저자 4'},
           ],
           'request_quotes' => [
@@ -123,6 +124,10 @@ void main() {
       tester.widget<SvgPicture>(badgeIconIn('남의 명언')).colorFilter,
       const ColorFilter.mode(Color(0xFFD2D2D2), BlendMode.srcIn),
     );
+
+    // 배지가 있어도 저자명은 잘리지 않는다(테스트 글꼴 6자 = 120px).
+    final author = tester.renderObject<RenderParagraph>(find.text('앙드레 지드'));
+    expect(author.didExceedMaxLines, isFalse);
 
     // 일반 명언에는 배지가 없다.
     expect(badgeIconIn('일반 명언'), findsNothing);

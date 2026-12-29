@@ -17,15 +17,15 @@ import 'resoner_image_helper.dart';
 class QuoteShare {
   QuoteShare._();
 
-  /// 신청 명언 이미지 URL이 있으면 네트워크 이미지, 없으면 저자 자산 이미지를 고른다.
+  /// 저자의 기존(자산) 이미지를 우선하고, 없을 때만 신청 때 올린 사진을 고른다.
   static ImageProvider<Object>? resolveAuthorImage({
     String? requestImageUrl,
     String? imageFile,
     String? resonerEng,
   }) {
-    if (requestImageUrl != null) return NetworkImage(requestImageUrl);
     final resolvedImagePath = ResonerImageHelper.resolve(imageFile, resonerEng);
-    return resolvedImagePath != null ? AssetImage(resolvedImagePath) : null;
+    if (resolvedImagePath != null) return AssetImage(resolvedImagePath);
+    return requestImageUrl != null ? NetworkImage(requestImageUrl) : null;
   }
 
   /// 이미지 생성 중 화면 가운데에 띄우는 안내 문구.

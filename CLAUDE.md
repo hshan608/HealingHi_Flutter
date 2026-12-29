@@ -67,7 +67,7 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `installation_identity.dart` | 설치 UUID 발급·보관 |
 | `resoner_image_helper.dart` | 저자 이미지 자산 해석 |
 | `quote_share.dart` | 명언 카드 이미지 캡처·공유 공용 로직(`QuoteShare`, `QuoteShareCard`). 홈·보관함이 함께 사용 |
-| `request_quote_images.dart` | `RequestQuoteImages.load()` — 신청 명언(`req_`) 저자 이미지 URL 일괄 조회. 홈·검색·보관함이 함께 사용. 조회 실패 시 예외 대신 `null`을 돌려줘 명언 목록은 그대로 표시된다. 화면에서 `request_quote_images`를 직접 조회하지 않는다. `byAuthor()`는 저자 단위 화면(검색의 저자 목록·팝업)용이며, 내장 저자 이미지가 없을 때만 쓴다 |
+| `request_quote_images.dart` | `RequestQuoteImages.load()` — 신청 명언(`req_`) 저자 이미지 URL 일괄 조회. 홈·검색·보관함이 함께 사용. 조회 실패 시 예외 대신 `null`을 돌려줘 명언 목록은 그대로 표시된다. 화면에서 `request_quote_images`를 직접 조회하지 않는다. `byAuthor()`는 저자 단위 화면(검색의 저자 목록·팝업)용이며, 내장 저자 이미지가 없을 때만 쓴다. `withAuthorInfo()`는 신청 명언에 같은 이름의 기존 저자 정보(`resoner_eng`·`imagefile`)를 채워 기존 사진을 찾게 한다 |
 | `request_quote_requester.dart` | `RequestQuoteRequester` — 신청 명언의 신청자 조회(`loadOwnIds()`·`loadNicknames()`, 실패 시 `null`)와 카드 배지(`badge()`)·내 신청 색(`ownColor`). 홈·검색이 함께 사용 |
 | `app_popup.dart` | Figma 400×241 공용 안내 팝업(`AppNoticePopup`, `showAppNoticePopup`). 신청 완료·리뷰 확인·신청 승인 알림에 사용 |
 | `ad_helper.dart`, `nickname_generator.dart` | AdMob 유닛 ID, 결정적 닉네임 생성 |
@@ -166,8 +166,8 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 `quotes.id`는 **정수가 아니라 text**다. 관리자가 신청을 승인하면 `admin_approve_quote`가 `quotes`에 `id = 'req_' || request_quotes.id` 형태로 행을 넣는다. 그래서:
 
 - 명언 ID는 코드 전반에서 `String`으로 다룬다. `_extractQuoteId()`가 `id ?? idx`를 문자열로 변환하는 이유다.
-- 홈 화면은 `req_` 접두어를 가진 명언을 골라 `request_quote_images`에서 저자 이미지를 별도 조회한다.
-- 자신이 신청해 게시된 명언은 카드에 파란 테두리와 "내가 신청한 명언" 배지가 붙는다(`_ownRequestQuoteIds`). 다른 사람이 신청한 명언은 테두리 없이 회색 배지에 신청자 닉네임이 붙는다(`_requesterNicknames`). 홈 카드, 검색의 본문 결과 카드와 저자·주제 팝업 카드에 표시하고(검색은 흰 배경이라 내 신청 카드의 1px 테두리 전체를 파란색으로 바꾼다) 보관함에는 표시하지 않는다. 닉네임 조회가 실패하면 배지만 빠지고 목록은 그대로 표시된다.
+- 홈 화면은 `req_` 접두어를 가진 명언을 골라 `request_quote_images`에서 저자 이미지를 별도 조회한다. **이미 사진이 있는 저자면 신청 때 올린 사진보다 기존 사진을 우선한다**(홈·검색·보관함·공유 이미지 공통, `test/request_author_image_test.dart`). 신청 행에는 한글 저자명만 있으므로 목록을 받은 뒤 반드시 `RequestQuoteImages.withAuthorInfo()`를 거쳐야 한다.
+- 자신이 신청해 게시된 명언은 카드에 파란 테두리와 "내가 신청한 명언" 배지가 붙는다(`_ownRequestQuoteIds`). 다른 사람이 신청한 명언은 테두리 없이 회색 배지에 신청자 닉네임이 붙는다(`_requesterNicknames`). 홈 카드, 검색의 본문 결과 카드와 저자·주제 팝업 카드에 표시하고 보관함에는 표시하지 않는다. 검색은 시안이 달라 내 신청도 닉네임을 파란색으로 쓰고, 카드 좌우에 폭 14의 파란 막대를 겹친다(`_withOwnRequestBars`). 닉네임 조회가 실패하면 배지만 빠지고 목록은 그대로 표시된다.
 - 새로 승인된 내 신청 명언은 **처음 확인하는 홈 목록에서만** 맨 위에 고정된다(`pinQuotesToTop`). 판정은 게시 안내 팝업과 같은 값(SharedPreferences `seen_own_request_quote_ids`)을 쓰며, 팝업을 닫으면 확인한 것으로 저장되어 다음 로드부터 무작위 순서에 섞인다. `test/home_quote_order_test.dart`가 이 동작을 고정한다.
 
 ### 광고

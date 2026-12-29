@@ -73,4 +73,33 @@ void main() {
       '나르롱': 'https://example.com/16.jpg',
     });
   });
+
+  test('신청 명언에 같은 이름의 기존 저자 정보를 채운다', () {
+    const gandhi = {
+      'id': '10001',
+      'resoner_kr': '마하트마 간디',
+      'resoner_eng': 'Mahatma Gandhi',
+      'imagefile': 'Gandhi',
+    };
+    const requests = <Map<String, dynamic>>[
+      {'id': 'req_1', 'text_kr': '가', 'resoner_kr': '마하트마 간디'},
+      {'id': 'req_2', 'text_kr': '나', 'resoner_kr': '마하트마간디 '},
+      {'id': 'req_3', 'text_kr': '다', 'resoner_kr': '새 저자'},
+      {'id': 'req_4', 'text_kr': '라', 'resoner_kr': null},
+    ];
+
+    final filled = RequestQuoteImages.withAuthorInfo(
+      [gandhi, ...requests],
+      references: [gandhi, ...requests],
+    );
+
+    expect(filled[0], gandhi);
+    for (final quote in filled.sublist(1, 3)) {
+      expect(quote['resoner_eng'], 'Mahatma Gandhi');
+      expect(quote['imagefile'], 'Gandhi');
+    }
+    expect(filled[1]['text_kr'], '가', reason: '다른 필드는 그대로 둔다');
+    expect(filled[3], requests[2]);
+    expect(filled[4], requests[3]);
+  });
 }

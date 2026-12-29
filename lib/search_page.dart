@@ -109,7 +109,11 @@ class _SearchScreenState extends State<SearchScreen> {
           .select()
           .order('created_at', ascending: false);
 
-      final quotes = List<Map<String, dynamic>>.from(response);
+      final loadedQuotes = List<Map<String, dynamic>>.from(response);
+      final quotes = RequestQuoteImages.withAuthorInfo(
+        loadedQuotes,
+        references: loadedQuotes,
+      );
 
       // resoner_kr -> imagefile / resoner_eng 매핑 생성
       final Map<String, String> imageFileMap = {};
@@ -934,38 +938,42 @@ class _SearchScreenState extends State<SearchScreen> {
     required String author,
   }) {
     final isOwnRequest = _ownRequestQuoteIds.contains(quoteId);
-    final requestBadge = RequestQuoteRequester.badge(
-      isOwn: isOwnRequest,
-      nickname: _requesterNicknames[quoteId],
-    );
-    return Container(
+    final requestBadge = _buildRequestBadge(quoteId, isOwnRequest);
+    final card = Container(
       padding: const EdgeInsets.fromLTRB(25, 26, 25, 19),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        // 흰 배경이라 홈처럼 좌우만 칠하면 위아래가 끊겨 보여, 테두리 색만 바꾼다.
-        border: Border.all(
-          color: isOwnRequest
-              ? RequestQuoteRequester.ownColor
-              : _quoteCardBorder,
-        ),
+        border: Border.all(color: _quoteCardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 팝업 카드에는 저자 줄이 없어 신청 배지를 본문 위에 둔다.
-          if (requestBadge.isNotEmpty) ...[
-            Row(children: requestBadge),
-            const SizedBox(height: 14),
-          ],
-          Text(
-            content,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w300,
-              color: _popupQuoteText,
-              height: 25 / 18,
-            ),
+          // 팝업 카드에는 저자 줄이 없어 신청 배지를 본문 첫 줄 오른쪽에 둔다.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  content,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w300,
+                    color: _popupQuoteText,
+                    height: 25 / 18,
+                  ),
+                ),
+              ),
+              if (requestBadge.isNotEmpty) ...[
+                const SizedBox(width: 15),
+                // 폭은 아래 하트·공유 묶음(130), 높이는 본문 한 줄(25)에 맞춘다.
+                SizedBox(
+                  width: 130,
+                  height: 25,
+                  child: Row(children: requestBadge),
+                ),
+              ],
+            ],
           ),
           // Figma: 본문 하단 → Footer 상단 35
           const SizedBox(height: 35),
@@ -977,6 +985,35 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ],
       ),
+    );
+    return isOwnRequest ? _withOwnRequestBars(card) : card;
+  }
+
+  /// 신청 배지. 내 신청도 닉네임으로 표시하고 색으로 구분한다.
+  List<Widget> _buildRequestBadge(String? quoteId, bool isOwnRequest) {
+    return RequestQuoteRequester.badge(
+      isOwn: isOwnRequest,
+      label:
+          _requesterNicknames[quoteId] ??
+          (isOwnRequest ? RequestQuoteRequester.ownLabel : null),
+    );
+  }
+
+  /// 내가 신청한 명언 카드의 좌우 가장자리에 파란 막대(폭 14, 카드 밖으로 2)를 겹친다.
+  Widget _withOwnRequestBars(Widget card) {
+    final bar = DecoratedBox(
+      decoration: BoxDecoration(
+        color: RequestQuoteRequester.ownColor,
+        borderRadius: BorderRadius.circular(7),
+      ),
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        card,
+        Positioned(left: -2, top: 1, bottom: 1, width: 14, child: bar),
+        Positioned(right: -2, top: 1, bottom: 1, width: 14, child: bar),
+      ],
     );
   }
 
@@ -1284,24 +1321,17 @@ class _SearchScreenState extends State<SearchScreen> {
     String? resonerEng,
   ) {
     final imagePath = ResonerImageHelper.resolve(imageFile, resonerEng);
-    final networkUrl = quoteId != null ? _requestQuoteImages[quoteId] : null;
+    // 이미 사진이 있는 저자는 신청 때 올린 사진보다 기존 사진을 우선한다.
+    final networkUrl = imagePath == null ? _requestQuoteImages[quoteId] : null;
     final isOwnRequest = _ownRequestQuoteIds.contains(quoteId);
-    final requestBadge = RequestQuoteRequester.badge(
-      isOwn: isOwnRequest,
-      nickname: _requesterNicknames[quoteId],
-    );
+    final requestBadge = _buildRequestBadge(quoteId, isOwnRequest);
 
-    return Container(
+    final card = Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 23),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        // 흰 배경이라 홈처럼 좌우만 칠하면 위아래가 끊겨 보여, 테두리 색만 바꾼다.
-        border: Border.all(
-          color: isOwnRequest
-              ? RequestQuoteRequester.ownColor
-              : _quoteCardBorder,
-        ),
+        border: Border.all(color: _quoteCardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1315,8 +1345,8 @@ class _SearchScreenState extends State<SearchScreen> {
                 networkUrl: networkUrl,
               ),
               const SizedBox(width: 15),
-              Expanded(
-                child: Text(
+              ...RequestQuoteRequester.nameWithBadge(
+                name: Text(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1326,11 +1356,8 @@ class _SearchScreenState extends State<SearchScreen> {
                     color: Colors.black,
                   ),
                 ),
+                badge: requestBadge,
               ),
-              if (requestBadge.isNotEmpty) ...[
-                const SizedBox(width: 15),
-                ...requestBadge,
-              ],
             ],
           ),
           const SizedBox(height: 18),
@@ -1347,6 +1374,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ],
       ),
     );
+    return isOwnRequest ? _withOwnRequestBars(card) : card;
   }
 }
 

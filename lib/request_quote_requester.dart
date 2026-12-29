@@ -12,6 +12,9 @@ class RequestQuoteRequester {
   /// 내가 신청한 명언의 배지·카드 테두리 색
   static const Color ownColor = Color(0xFF538CD2);
 
+  /// 홈 카드의 내 신청 배지 문구. 검색에서는 닉네임을 모를 때만 쓴다.
+  static const String ownLabel = '내가 신청한 명언';
+
   /// 내가 신청한 명언 ID(`req_42`). 승인 대기 중인 신청도 포함한다.
   ///
   /// request_quotes는 RLS로 현재 설치 사용자의 신청만 조회된다.
@@ -44,12 +47,30 @@ class RequestQuoteRequester {
     }
   }
 
+  /// 카드 상단 `Row`에서 저자 사진 뒤에 펼쳐 넣는 저자명과 [badge].
+  ///
+  /// 배지가 있으면 저자명은 108을 기본 폭으로 두어 배지 위치를 맞추고, 긴 이름은
+  /// 잘리지 않도록 130까지 넓힌다. 배지 문구가 남은 폭에 맞춰 줄어든다.
+  static List<Widget> nameWithBadge({
+    required Widget name,
+    required List<Widget> badge,
+  }) {
+    if (badge.isEmpty) return [Expanded(child: name)];
+    return [
+      ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 108, maxWidth: 130),
+        child: name,
+      ),
+      const SizedBox(width: 15),
+      ...badge,
+    ];
+  }
+
   /// 카드의 `Row`에 펼쳐 넣는 신청 배지(아이콘 → 15 → 문구). 문구가 남은 폭을 채운다.
   ///
-  /// 내 신청은 파란 "내가 신청한 명언", 다른 사람의 신청은 회색 닉네임이다.
-  /// 신청 명언이 아니거나 닉네임을 모르면 빈 목록을 돌려준다.
-  static List<Widget> badge({required bool isOwn, required String? nickname}) {
-    final label = isOwn ? '내가 신청한 명언' : nickname;
+  /// 내 신청은 파란색, 다른 사람의 신청은 회색이다. [label]이 `null`이면(신청 명언이
+  /// 아니거나 닉네임을 모르면) 빈 목록을 돌려준다.
+  static List<Widget> badge({required bool isOwn, required String? label}) {
     if (label == null) return const [];
     return [
       SvgPicture.asset(
@@ -63,12 +84,12 @@ class RequestQuoteRequester {
       const SizedBox(width: 15),
       Expanded(
         // 자동 생성 닉네임(최대 12자)은 살짝 줄여 한 줄에 모두 보이고,
-        // 직접 지은 더 긴 닉네임(최대 30자)은 150에서 말줄임한다.
+        // 직접 지은 더 긴 닉네임(최대 30자)은 125에서 말줄임해 너무 작아지지 않게 한다.
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 150),
+            constraints: const BoxConstraints(maxWidth: 125),
             child: Text(
               label,
               maxLines: 1,
