@@ -62,6 +62,7 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `installation_identity.dart` | 설치 UUID 발급·보관 |
 | `resoner_image_helper.dart` | 저자 이미지 자산 해석 |
 | `quote_share.dart` | 명언 카드 이미지 캡처·공유 공용 로직(`QuoteShare`, `QuoteShareCard`). 홈·보관함이 함께 사용 |
+| `request_quote_images.dart` | `RequestQuoteImages.load()` — 신청 명언(`req_`) 저자 이미지 URL 일괄 조회. 홈·검색·보관함이 함께 사용. 조회 실패 시 예외 대신 `null`을 돌려줘 명언 목록은 그대로 표시된다. 화면에서 `request_quote_images`를 직접 조회하지 않는다 |
 | `app_popup.dart` | Figma 400×241 공용 안내 팝업(`AppNoticePopup`, `showAppNoticePopup`). 신청 완료·리뷰 확인·신청 승인 알림에 사용 |
 | `ad_helper.dart`, `nickname_generator.dart` | AdMob 유닛 ID, 결정적 닉네임 생성 |
 | `card_heart_icon.dart` | `CardHeartIcon` — 홈·검색 카드 하트 아이콘. `LikeButton`은 보관 시에만 효과를 그리므로 해제(활성→비활성) 애니메이션을 여기서 재생한다. `likeBuilder` 안에서 쓰고 `identity`에 명언 ID를 넘긴다 |

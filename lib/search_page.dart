@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:like_button/like_button.dart';
 import 'card_heart_icon.dart';
 import 'installation_identity.dart';
+import 'request_quote_images.dart';
 import 'resoner_image_helper.dart';
 import 'typographic_quotes.dart';
 import 'tutorial.dart';
@@ -119,33 +120,9 @@ class _SearchScreenState extends State<SearchScreen> {
         }
       }
 
-      // req_ 접두어 명언의 이미지 일괄 조회
-      final reqIds = quotes
-          .map((q) => q['id']?.toString())
-          .where((id) => id != null && id.startsWith('req_'))
-          .cast<String>()
-          .toList();
-      if (reqIds.isNotEmpty) {
-        final numericIds = reqIds
-            .map((id) => int.tryParse(id.replaceFirst('req_', '')))
-            .whereType<int>()
-            .toList();
-        if (numericIds.isNotEmpty) {
-          final images = await supabase
-              .from('request_quote_images')
-              .select('request_quote_idx, image_url')
-              .inFilter('request_quote_idx', numericIds);
-          final Map<String, String> reqImgMap = {};
-          for (final img in images as List) {
-            final idx = img['request_quote_idx']?.toString();
-            final url = img['image_url']?.toString();
-            if (idx != null && url != null) {
-              reqImgMap['req_$idx'] = url;
-            }
-          }
-          _requestQuoteImages = reqImgMap;
-        }
-      }
+      // 신청 명언 이미지는 부가 정보라, 조회에 실패해도 목록은 그대로 표시한다.
+      _requestQuoteImages =
+          await RequestQuoteImages.load(quotes) ?? _requestQuoteImages;
 
       setState(() {
         _allQuotes = quotes;
