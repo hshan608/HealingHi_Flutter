@@ -68,6 +68,7 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `resoner_image_helper.dart` | 저자 이미지 자산 해석 |
 | `quote_share.dart` | 명언 카드 이미지 캡처·공유 공용 로직(`QuoteShare`, `QuoteShareCard`). 홈·보관함이 함께 사용 |
 | `request_quote_images.dart` | `RequestQuoteImages.load()` — 신청 명언(`req_`) 저자 이미지 URL 일괄 조회. 홈·검색·보관함이 함께 사용. 조회 실패 시 예외 대신 `null`을 돌려줘 명언 목록은 그대로 표시된다. 화면에서 `request_quote_images`를 직접 조회하지 않는다. `byAuthor()`는 저자 단위 화면(검색의 저자 목록·팝업)용이며, 내장 저자 이미지가 없을 때만 쓴다 |
+| `request_quote_requester.dart` | `RequestQuoteRequester` — 신청 명언의 신청자 조회(`loadOwnIds()`·`loadNicknames()`, 실패 시 `null`)와 카드 배지(`badge()`)·내 신청 색(`ownColor`). 홈·검색이 함께 사용 |
 | `app_popup.dart` | Figma 400×241 공용 안내 팝업(`AppNoticePopup`, `showAppNoticePopup`). 신청 완료·리뷰 확인·신청 승인 알림에 사용 |
 | `ad_helper.dart`, `nickname_generator.dart` | AdMob 유닛 ID, 결정적 닉네임 생성 |
 | `card_heart_icon.dart` | `CardHeartIcon` — 홈·검색 카드 하트 아이콘. `LikeButton`은 보관 시에만 효과를 그리므로 해제(활성→비활성) 애니메이션을 여기서 재생한다. `likeBuilder` 안에서 쓰고 `identity`에 명언 ID를 넘긴다 |
@@ -166,7 +167,7 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 
 - 명언 ID는 코드 전반에서 `String`으로 다룬다. `_extractQuoteId()`가 `id ?? idx`를 문자열로 변환하는 이유다.
 - 홈 화면은 `req_` 접두어를 가진 명언을 골라 `request_quote_images`에서 저자 이미지를 별도 조회한다.
-- 자신이 신청해 게시된 명언은 카드에 파란 테두리와 "내가 신청한 명언" 배지가 붙는다(`_ownRequestQuoteIds`). 다른 사람이 신청한 명언은 테두리 없이 회색 배지에 신청자 닉네임이 붙는다(`_requesterNicknames`, 홈 화면만). 닉네임 조회가 실패하면 배지만 빠지고 목록은 그대로 표시된다.
+- 자신이 신청해 게시된 명언은 카드에 파란 테두리와 "내가 신청한 명언" 배지가 붙는다(`_ownRequestQuoteIds`). 다른 사람이 신청한 명언은 테두리 없이 회색 배지에 신청자 닉네임이 붙는다(`_requesterNicknames`). 홈 카드, 검색의 본문 결과 카드와 저자·주제 팝업 카드에 표시하고(검색은 흰 배경이라 내 신청 카드의 1px 테두리 전체를 파란색으로 바꾼다) 보관함에는 표시하지 않는다. 닉네임 조회가 실패하면 배지만 빠지고 목록은 그대로 표시된다.
 - 새로 승인된 내 신청 명언은 **처음 확인하는 홈 목록에서만** 맨 위에 고정된다(`pinQuotesToTop`). 판정은 게시 안내 팝업과 같은 값(SharedPreferences `seen_own_request_quote_ids`)을 쓰며, 팝업을 닫으면 확인한 것으로 저장되어 다음 로드부터 무작위 순서에 섞인다. `test/home_quote_order_test.dart`가 이 동작을 고정한다.
 
 ### 광고

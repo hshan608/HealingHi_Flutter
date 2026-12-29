@@ -7,6 +7,7 @@ import 'package:like_button/like_button.dart';
 import 'card_heart_icon.dart';
 import 'installation_identity.dart';
 import 'request_quote_images.dart';
+import 'request_quote_requester.dart';
 import 'resoner_image_helper.dart';
 import 'typographic_quotes.dart';
 import 'tutorial.dart';
@@ -72,6 +73,8 @@ class _SearchScreenState extends State<SearchScreen> {
   Map<String, String> _authorEngMap = {}; // resoner_kr -> resoner_eng
   Map<String, String> _requestQuoteImages = {}; // 'req_42' -> image_url
   Map<String, String> _authorRequestImages = {}; // resoner_kr -> image_url
+  Set<String> _ownRequestQuoteIds = {};
+  Map<String, String> _requesterNicknames = {}; // 'req_42' -> 신청자 닉네임
 
   @override
   void initState() {
@@ -98,6 +101,8 @@ class _SearchScreenState extends State<SearchScreen> {
   // Supabase에서 명언 데이터 가져오기
   Future<void> _loadQuotes() async {
     await ResonerImageHelper.load();
+    final ownIdsFuture = RequestQuoteRequester.loadOwnIds();
+    final nicknamesFuture = RequestQuoteRequester.loadNicknames();
     try {
       final response = await supabase
           .from('quotes')
@@ -124,7 +129,10 @@ class _SearchScreenState extends State<SearchScreen> {
       // 신청 명언 이미지는 부가 정보라, 조회에 실패해도 목록은 그대로 표시한다.
       _requestQuoteImages =
           await RequestQuoteImages.load(quotes) ?? _requestQuoteImages;
+      _ownRequestQuoteIds = await ownIdsFuture ?? _ownRequestQuoteIds;
+      _requesterNicknames = await nicknamesFuture ?? _requesterNicknames;
 
+      if (!mounted) return;
       setState(() {
         _allQuotes = quotes;
         _filteredQuotes = _allQuotes; // 초기에는 모든 명언 표시
@@ -925,16 +933,31 @@ class _SearchScreenState extends State<SearchScreen> {
     required String? tag,
     required String author,
   }) {
+    final isOwnRequest = _ownRequestQuoteIds.contains(quoteId);
+    final requestBadge = RequestQuoteRequester.badge(
+      isOwn: isOwnRequest,
+      nickname: _requesterNicknames[quoteId],
+    );
     return Container(
       padding: const EdgeInsets.fromLTRB(25, 26, 25, 19),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _quoteCardBorder),
+        // 흰 배경이라 홈처럼 좌우만 칠하면 위아래가 끊겨 보여, 테두리 색만 바꾼다.
+        border: Border.all(
+          color: isOwnRequest
+              ? RequestQuoteRequester.ownColor
+              : _quoteCardBorder,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 팝업 카드에는 저자 줄이 없어 신청 배지를 본문 위에 둔다.
+          if (requestBadge.isNotEmpty) ...[
+            Row(children: requestBadge),
+            const SizedBox(height: 14),
+          ],
           Text(
             content,
             style: const TextStyle(
@@ -1262,13 +1285,23 @@ class _SearchScreenState extends State<SearchScreen> {
   ) {
     final imagePath = ResonerImageHelper.resolve(imageFile, resonerEng);
     final networkUrl = quoteId != null ? _requestQuoteImages[quoteId] : null;
+    final isOwnRequest = _ownRequestQuoteIds.contains(quoteId);
+    final requestBadge = RequestQuoteRequester.badge(
+      isOwn: isOwnRequest,
+      nickname: _requesterNicknames[quoteId],
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 23),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _quoteCardBorder),
+        // 흰 배경이라 홈처럼 좌우만 칠하면 위아래가 끊겨 보여, 테두리 색만 바꾼다.
+        border: Border.all(
+          color: isOwnRequest
+              ? RequestQuoteRequester.ownColor
+              : _quoteCardBorder,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1294,6 +1327,10 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                 ),
               ),
+              if (requestBadge.isNotEmpty) ...[
+                const SizedBox(width: 15),
+                ...requestBadge,
+              ],
             ],
           ),
           const SizedBox(height: 18),

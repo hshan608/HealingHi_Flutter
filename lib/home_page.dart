@@ -11,6 +11,7 @@ import 'ad_helper.dart';
 import 'installation_identity.dart';
 import 'quote_share.dart';
 import 'request_quote_images.dart';
+import 'request_quote_requester.dart';
 import 'responsive.dart';
 import 'resoner_image_helper.dart';
 import 'typographic_quotes.dart';
@@ -126,33 +127,21 @@ class _HomeScreenState extends State<HomeScreen> {
   // Supabase에서 명언 데이터 가져오기 (랜덤 순서)
   Future<void> _loadQuotes() async {
     await ResonerImageHelper.load();
-    final requesterNicknamesFuture = _fetchRequesterNicknames();
+    final ownIdsFuture = RequestQuoteRequester.loadOwnIds();
+    final nicknamesFuture = RequestQuoteRequester.loadNicknames();
     try {
       final response = await supabase.from('quotes').select();
 
       final list = List<Map<String, dynamic>>.from(response);
       list.shuffle(Random());
 
-      // request_quotes는 RLS로 현재 설치 사용자의 신청만 조회된다.
       // 승인된 신청 명언은 quotes 테이블에 req_<id> 형식으로 저장된다.
-      final ownRequestQuoteIds = <String>{};
-      try {
-        final ownRequests = await supabase.from('request_quotes').select('id');
-        for (final request in ownRequests as List) {
-          final requestId = request['id']?.toString();
-          if (requestId != null && requestId.isNotEmpty) {
-            ownRequestQuoteIds.add('req_$requestId');
-          }
-        }
-      } catch (error) {
-        debugPrint('내가 신청한 명언 ID 로드 실패: $error');
-      }
+      final ownRequestQuoteIds = await ownIdsFuture ?? _ownRequestQuoteIds;
 
       // 신청 명언 이미지는 부가 정보라, 조회에 실패해도 목록은 그대로 표시한다.
       _requestQuoteImages =
           await RequestQuoteImages.load(list) ?? _requestQuoteImages;
-      _requesterNicknames =
-          await requesterNicknamesFuture ?? _requesterNicknames;
+      _requesterNicknames = await nicknamesFuture ?? _requesterNicknames;
 
       // 새로 승인된 내 신청 명언은 처음 확인하는 이번 목록에서만 맨 위에 둔다.
       // 안내 팝업을 닫으면 확인한 것으로 저장되어 다음 로드부터는 무작위 순서에 섞인다.
@@ -179,21 +168,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('데이터를 불러오는데 실패했습니다: $error')));
-    }
-  }
-
-  // 신청 명언의 신청자 닉네임 조회. 남의 신청·사용자 행은 RLS로 막혀 있어 RPC로만 얻는다.
-  // 부가 정보라 실패해도 예외 대신 null을 돌려주고, 호출부는 기존 값을 유지한다.
-  Future<Map<String, String>?> _fetchRequesterNicknames() async {
-    try {
-      final rows = await supabase.rpc('get_quote_requesters') as List;
-      return {
-        for (final row in rows)
-          row['quote_id'].toString(): row['nickname'].toString(),
-      };
-    } catch (error) {
-      debugPrint('신청자 닉네임 조회 실패(목록은 계속 표시): $error');
-      return null;
     }
   }
 
@@ -532,10 +506,10 @@ class _HomeScreenState extends State<HomeScreen> {
         : ResonerImageHelper.resolve(imageFile, resonerEng);
     final isOwnRequest =
         quoteId != null && _ownRequestQuoteIds.contains(quoteId);
-    // 내 신청은 파란 배지, 다른 사람의 신청은 닉네임을 넣은 회색 배지로 구분한다.
-    final requestBadgeLabel = isOwnRequest
-        ? '내가 신청한 명언'
-        : _requesterNicknames[quoteId];
+    final requestBadge = RequestQuoteRequester.badge(
+      isOwn: isOwnRequest,
+      nickname: _requesterNicknames[quoteId],
+    );
     return _AnimatedCardItem(
       child: GestureDetector(
         onDoubleTap: () async {
@@ -565,8 +539,14 @@ class _HomeScreenState extends State<HomeScreen> {
             borderRadius: BorderRadius.circular(25),
             border: isOwnRequest
                 ? const Border(
-                    left: BorderSide(color: Color(0xFF538CD2), width: 4),
-                    right: BorderSide(color: Color(0xFF538CD2), width: 4),
+                    left: BorderSide(
+                      color: RequestQuoteRequester.ownColor,
+                      width: 4,
+                    ),
+                    right: BorderSide(
+                      color: RequestQuoteRequester.ownColor,
+                      width: 4,
+                    ),
                   )
                 : null,
           ),
@@ -593,44 +573,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ),
-                  if (requestBadgeLabel != null) ...[
+                  if (requestBadge.isNotEmpty) ...[
                     // Figma: 이름 → 배지 아이콘 → 배지 텍스트 간격 모두 15
                     const SizedBox(width: 15),
-                    SvgPicture.asset(
-                      'assets/icon/figma_requested.svg',
-                      width: 12.5,
-                      height: 14.5,
-                      colorFilter: isOwnRequest
-                          ? null
-                          : const ColorFilter.mode(
-                              Color(0xFFD2D2D2),
-                              BlendMode.srcIn,
-                            ),
-                    ),
-                    const SizedBox(width: 15),
-                    Expanded(
-                      // 자동 생성 닉네임(최대 12자)은 살짝 줄여 한 줄에 모두 보이고,
-                      // 직접 지은 더 긴 닉네임(최대 30자)은 150에서 말줄임한다.
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 150),
-                          child: Text(
-                            requestBadgeLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: isOwnRequest
-                                  ? const Color(0xFF538CD2)
-                                  : const Color(0xFFA6A6A6),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                    ...requestBadge,
                   ],
                 ],
               ),
