@@ -166,6 +166,7 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 - 명언 ID는 코드 전반에서 `String`으로 다룬다. `_extractQuoteId()`가 `id ?? idx`를 문자열로 변환하는 이유다.
 - 홈 화면은 `req_` 접두어를 가진 명언을 골라 `request_quote_images`에서 저자 이미지를 별도 조회한다.
 - 자신이 신청해 게시된 명언은 카드에 파란 테두리와 "내가 신청한 명언" 배지가 붙는다(`_ownRequestQuoteIds`).
+- 새로 승인된 내 신청 명언은 **처음 확인하는 홈 목록에서만** 맨 위에 고정된다(`pinQuotesToTop`). 판정은 게시 안내 팝업과 같은 값(SharedPreferences `seen_own_request_quote_ids`)을 쓰며, 팝업을 닫으면 확인한 것으로 저장되어 다음 로드부터 무작위 순서에 섞인다. `test/home_quote_order_test.dart`가 이 동작을 고정한다.
 
 ### 광고
 

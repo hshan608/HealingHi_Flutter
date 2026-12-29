@@ -21,6 +21,20 @@ import 'card_heart_icon.dart';
 // Supabase 클라이언트 전역 변수
 final supabase = Supabase.instance.client;
 
+/// [pinnedIds]에 해당하는 명언을 맨 앞으로 옮긴다. 나머지 순서는 그대로 유지한다.
+@visibleForTesting
+List<Map<String, dynamic>> pinQuotesToTop(
+  List<Map<String, dynamic>> quotes,
+  Set<String> pinnedIds,
+) {
+  bool isPinned(Map<String, dynamic> quote) =>
+      pinnedIds.contains(quote['id']?.toString());
+  return [
+    ...quotes.where(isPinned),
+    ...quotes.where((quote) => !isPinned(quote)),
+  ];
+}
+
 // 메인 화면
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -136,13 +150,23 @@ class _HomeScreenState extends State<HomeScreen> {
       _requestQuoteImages =
           await RequestQuoteImages.load(list) ?? _requestQuoteImages;
 
+      // 새로 승인된 내 신청 명언은 처음 확인하는 이번 목록에서만 맨 위에 둔다.
+      // 안내 팝업을 닫으면 확인한 것으로 저장되어 다음 로드부터는 무작위 순서에 섞인다.
+      final newlyPublishedIds = await _findNewlyPublishedRequests(
+        ownRequestQuoteIds,
+        list,
+      );
+
       if (!mounted) return;
       setState(() {
-        _quotes = list;
+        _quotes = pinQuotesToTop(list, newlyPublishedIds);
         _ownRequestQuoteIds = ownRequestQuoteIds;
         _isLoading = false;
       });
-      _notifyNewlyPublishedRequests(ownRequestQuoteIds, list);
+      if (newlyPublishedIds.isNotEmpty) {
+        _scrollQuotesToTop();
+        _notifyNewlyPublishedRequests(newlyPublishedIds);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -154,9 +178,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // Figma Apply Update: 내 신청 명언이 새로 게시(승인)된 것을 처음 확인하면 1회 안내한다.
-  // 저장값이 없는 첫 실행에는 현재 게시 ID만 저장하고 팝업은 띄우지 않는다(기존 사용자 오탐 방지).
-  Future<void> _notifyNewlyPublishedRequests(
+  // 게시(승인)된 내 신청 명언 중 아직 안내하지 않은 ID를 찾는다.
+  // 저장값이 없는 첫 실행에는 현재 게시 ID만 저장하고 빈 집합을 돌려준다(기존 사용자 오탐 방지).
+  Future<Set<String>> _findNewlyPublishedRequests(
     Set<String> ownRequestQuoteIds,
     List<Map<String, dynamic>> quotes,
   ) async {
@@ -177,12 +201,20 @@ class _HomeScreenState extends State<HomeScreen> {
           _seenOwnRequestQuoteIdsKey,
           publishedIds.toList(),
         );
-        return;
+        return {};
       }
+      return publishedIds.difference(seen.toSet());
+    } catch (error) {
+      debugPrint('새로 게시된 신청 명언 확인 실패: $error');
+      return {};
+    }
+  }
 
-      final unseen = publishedIds.difference(seen.toSet());
-      if (unseen.isEmpty || !mounted) return;
-
+  // Figma Apply Update: 내 신청 명언이 새로 게시(승인)된 것을 처음 확인하면 1회 안내한다.
+  Future<void> _notifyNewlyPublishedRequests(
+    Set<String> newlyPublishedIds,
+  ) async {
+    try {
       await showAppNoticePopup(
         context,
         icon: SvgPicture.asset(
@@ -196,9 +228,11 @@ class _HomeScreenState extends State<HomeScreen> {
         message: '신청하신 명언이 힐링 하이에 소개되었어요.\n홈에서 “내가 신청한 명언” 배지로 확인해 보세요.',
         primaryLabel: '확인',
       );
+      final prefs = await SharedPreferences.getInstance();
+      final seen = prefs.getStringList(_seenOwnRequestQuoteIdsKey) ?? [];
       await prefs.setStringList(
         _seenOwnRequestQuoteIdsKey,
-        {...seen, ...publishedIds}.toList(),
+        {...seen, ...newlyPublishedIds}.toList(),
       );
     } catch (error) {
       debugPrint('신청 명언 게시 안내 실패: $error');

@@ -1,0 +1,145 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:healing_hi/home_page.dart';
+import 'package:healing_hi/resoner_image_helper.dart';
+// ignore: depend_on_referenced_packages
+import 'package:http/http.dart' as http;
+// ignore: depend_on_referenced_packages
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+void main() {
+  const seenKey = 'seen_own_request_quote_ids';
+
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await ResonerImageHelper.load();
+    await Supabase.initialize(
+      url: 'https://example.supabase.co',
+      anonKey: 'anon-key',
+      authOptions: const FlutterAuthClientOptions(
+        localStorage: EmptyLocalStorage(),
+        detectSessionInUri: false,
+        autoRefreshToken: false,
+      ),
+      httpClient: MockClient((request) async {
+        final body = switch (request.url.pathSegments.last) {
+          // 배너 광고가 끼어들지 않도록 5개 미만으로 둔다.
+          'quotes' => [
+            {'id': '10001', 'text_kr': '명언 1', 'resoner_kr': '저자 1'},
+            {'id': '10002', 'text_kr': '명언 2', 'resoner_kr': '저자 2'},
+            {'id': '10003', 'text_kr': '명언 3', 'resoner_kr': '저자 3'},
+            {'id': 'req_16', 'text_kr': '내 명언', 'resoner_kr': '신청 저자'},
+          ],
+          // 17번은 아직 승인 대기 중이라 quotes에 없다.
+          'request_quotes' => [
+            {'id': 16},
+            {'id': 17},
+          ],
+          _ => <Object>[],
+        };
+        // postgrest가 response.request를 필수로 읽으므로 요청을 함께 넣는다.
+        return http.Response(
+          jsonEncode(body),
+          200,
+          request: request,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+  });
+
+  // 앱을 새로 켠 것처럼 전체 트리를 새로 만들어 명언을 다시 불러온다.
+  Future<void> openHome(WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        home: HomeScreen(onInterstitialRequested: () {}),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  bool isOwnQuoteFirst(WidgetTester tester) {
+    final ownTop = tester.getTopLeft(find.text('내 명언')).dy;
+    return [
+      '명언 1',
+      '명언 2',
+      '명언 3',
+    ].every((text) => ownTop < tester.getTopLeft(find.text(text)).dy);
+  }
+
+  final popup = find.text('신청한 명언이 추가 됐어요!');
+
+  testWidgets('승인된 내 신청 명언은 처음 확인할 때만 맨 위에 뜬다', (tester) async {
+    tester.view.physicalSize = const Size(440, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({seenKey: <String>[]});
+
+    // 목록은 매번 섞이므로 여러 번 열어도 팝업을 확인하기 전까지는 항상 맨 위여야 한다.
+    for (var i = 0; i < 10; i++) {
+      await openHome(tester);
+      expect(popup, findsOneWidget);
+      expect(isOwnQuoteFirst(tester), isTrue);
+    }
+
+    await tester.tap(find.text('확인'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(popup, findsNothing);
+    expect(isOwnQuoteFirst(tester), isTrue, reason: '팝업을 닫은 직후에는 유지된다');
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList(seenKey), ['req_16']);
+
+    // 확인한 뒤에는 고정이 풀려 다른 명언도 맨 위에 온다(20회 모두 맨 위일 확률은 1/4^20).
+    var firstCount = 0;
+    for (var i = 0; i < 20; i++) {
+      await openHome(tester);
+      expect(popup, findsNothing);
+      if (isOwnQuoteFirst(tester)) firstCount++;
+    }
+    expect(firstCount, lessThan(20));
+  });
+
+  const quotes = <Map<String, dynamic>>[
+    {'id': '10001'},
+    {'id': 'req_16'},
+    {'id': 10002},
+    {'id': null},
+    {'id': 'req_20'},
+  ];
+
+  List<dynamic> idsOf(List<Map<String, dynamic>> list) =>
+      list.map((quote) => quote['id']).toList();
+
+  test('새로 승인된 신청 명언을 맨 앞에 두고 나머지 순서는 유지한다', () {
+    expect(idsOf(pinQuotesToTop(quotes, {'req_20'})), [
+      'req_20',
+      '10001',
+      'req_16',
+      10002,
+      null,
+    ]);
+  });
+
+  test('여러 건이 한꺼번에 승인되면 모두 앞쪽에 둔다', () {
+    expect(idsOf(pinQuotesToTop(quotes, {'req_20', 'req_16'})), [
+      'req_16',
+      'req_20',
+      '10001',
+      10002,
+      null,
+    ]);
+  });
+
+  test('새로 승인된 명언이 없으면 순서를 바꾸지 않는다', () {
+    expect(idsOf(pinQuotesToTop(quotes, {})), idsOf(quotes));
+  });
+}
