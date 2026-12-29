@@ -19,7 +19,7 @@ class RequestQuoteRequester {
     right: BorderSide(color: ownColor, width: 4),
   );
 
-  /// 홈·보관함 카드의 내 신청 배지 문구. 검색에서는 닉네임을 모를 때만 쓴다.
+  /// 내 신청 배지 문구
   static const String ownLabel = '내가 신청한 명언';
 
   /// 내가 신청한 명언 ID(`req_42`). 승인 대기 중인 신청도 포함한다.

@@ -989,13 +989,13 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  /// 신청 배지. 내 신청도 닉네임으로 표시하고 색으로 구분한다.
+  /// 신청 배지. 홈과 같이 내 신청은 고정 문구, 다른 사람의 신청은 닉네임으로 표시한다.
   List<Widget> _buildRequestBadge(String? quoteId, bool isOwnRequest) {
     return RequestQuoteRequester.badge(
       isOwn: isOwnRequest,
-      label:
-          _requesterNicknames[quoteId] ??
-          (isOwnRequest ? RequestQuoteRequester.ownLabel : null),
+      label: isOwnRequest
+          ? RequestQuoteRequester.ownLabel
+          : _requesterNicknames[quoteId],
     );
   }
 

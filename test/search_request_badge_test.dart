@@ -105,9 +105,9 @@ void main() {
   void expectBadges(WidgetTester tester) {
     expect(tester.takeException(), isNull);
 
-    // 내 신청도 닉네임으로 표시하고 파란색과 홈과 같은 좌우 테두리로 구분한다.
-    expect(find.text(RequestQuoteRequester.ownLabel), findsNothing);
-    final own = tester.widget<Text>(find.text(ownNickname));
+    // 내 신청은 홈과 같은 파란 문구와 좌우 테두리로 표시하고, 내 닉네임은 쓰지 않는다.
+    expect(find.text(ownNickname), findsNothing);
+    final own = tester.widget<Text>(find.text(RequestQuoteRequester.ownLabel));
     expect(own.style!.color, const Color(0xFF538CD2));
     expect(overlayOf(tester, '나의 문장'), RequestQuoteRequester.ownCardBorder);
     expect(overlayOf(tester, '남의 문장'), isNull);
@@ -118,7 +118,7 @@ void main() {
 
     // 배지는 본문·저자명 오른쪽, 카드 안쪽에 놓인다.
     for (final (content, label) in [
-      ('나의 문장', ownNickname),
+      ('나의 문장', RequestQuoteRequester.ownLabel),
       ('남의 문장', nickname),
     ]) {
       final card = tester.getRect(cardOf(content));
@@ -158,7 +158,6 @@ void main() {
       find.textContaining('문장', findRichText: true),
       findsAtLeastNWidgets(3),
     );
-    // 내 닉네임을 모르면 홈과 같은 문구로 대신한다.
     expect(find.text(RequestQuoteRequester.ownLabel), findsOneWidget);
     expect(find.text(nickname), findsNothing);
   });
