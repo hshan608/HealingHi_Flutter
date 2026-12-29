@@ -12,8 +12,8 @@ class RequestQuoteRequester {
   /// 내가 신청한 명언의 배지·카드 테두리 색
   static const Color ownColor = Color(0xFF538CD2);
 
-  /// 홈·보관함 카드에서 내 신청을 나타내는 좌우 테두리. 두께가 4이므로 카드의 좌우
-  /// 패딩을 그만큼 줄여 내용 위치를 맞춘다.
+  /// 카드에서 내 신청을 나타내는 좌우 테두리. 홈·보관함은 카드 테두리로 쓰므로 두께 4만큼
+  /// 좌우 패딩을 줄이고, 검색은 기존 테두리 위에 겹쳐 그린다.
   static const Border ownCardBorder = Border(
     left: BorderSide(color: ownColor, width: 4),
     right: BorderSide(color: ownColor, width: 4),

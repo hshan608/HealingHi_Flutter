@@ -96,44 +96,22 @@ void main() {
       )
       .first;
 
-  /// 내 신청 카드의 좌우 파란 막대
-  final ownBars = find.byWidgetPredicate(
-    (widget) =>
-        widget is DecoratedBox &&
-        widget.decoration is BoxDecoration &&
-        (widget.decoration as BoxDecoration).color ==
-            RequestQuoteRequester.ownColor,
-  );
+  /// [content] 카드에 겹쳐 그린 테두리(없으면 null)
+  BoxBorder? overlayOf(WidgetTester tester, String content) {
+    final card = tester.widget<Container>(cardOf(content));
+    return (card.foregroundDecoration as BoxDecoration?)?.border;
+  }
 
   void expectBadges(WidgetTester tester) {
     expect(tester.takeException(), isNull);
 
-    // 내 신청도 닉네임으로 표시하고 파란색과 좌우 막대로 구분한다.
+    // 내 신청도 닉네임으로 표시하고 파란색과 홈과 같은 좌우 테두리로 구분한다.
     expect(find.text(RequestQuoteRequester.ownLabel), findsNothing);
     final own = tester.widget<Text>(find.text(ownNickname));
     expect(own.style!.color, const Color(0xFF538CD2));
-    final ownCard = tester.getRect(cardOf('나의 문장'));
-    expect(ownBars, findsNWidgets(2));
-    final left = tester.getRect(ownBars.first);
-    final right = tester.getRect(ownBars.last);
-    expect(
-      left,
-      Rect.fromLTRB(
-        ownCard.left - 2,
-        ownCard.top + 1,
-        ownCard.left + 12,
-        ownCard.bottom - 1,
-      ),
-    );
-    expect(
-      right,
-      Rect.fromLTRB(
-        ownCard.right - 12,
-        ownCard.top + 1,
-        ownCard.right + 2,
-        ownCard.bottom - 1,
-      ),
-    );
+    expect(overlayOf(tester, '나의 문장'), RequestQuoteRequester.ownCardBorder);
+    expect(overlayOf(tester, '남의 문장'), isNull);
+    expect(overlayOf(tester, '일반 문장'), isNull);
 
     final other = tester.widget<Text>(find.text(nickname));
     expect(other.style!.color, const Color(0xFFA6A6A6));

@@ -939,13 +939,14 @@ class _SearchScreenState extends State<SearchScreen> {
   }) {
     final isOwnRequest = _ownRequestQuoteIds.contains(quoteId);
     final requestBadge = _buildRequestBadge(quoteId, isOwnRequest);
-    final card = Container(
+    return Container(
       padding: const EdgeInsets.fromLTRB(25, 26, 25, 19),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: _quoteCardBorder),
       ),
+      foregroundDecoration: isOwnRequest ? _ownRequestOverlay : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -986,7 +987,6 @@ class _SearchScreenState extends State<SearchScreen> {
         ],
       ),
     );
-    return isOwnRequest ? _withOwnRequestBars(card) : card;
   }
 
   /// 신청 배지. 내 신청도 닉네임으로 표시하고 색으로 구분한다.
@@ -999,23 +999,14 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  /// 내가 신청한 명언 카드의 좌우 가장자리에 파란 막대(폭 14, 카드 밖으로 2)를 겹친다.
-  Widget _withOwnRequestBars(Widget card) {
-    final bar = DecoratedBox(
-      decoration: BoxDecoration(
-        color: RequestQuoteRequester.ownColor,
-        borderRadius: BorderRadius.circular(7),
-      ),
-    );
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        card,
-        Positioned(left: -2, top: 1, bottom: 1, width: 14, child: bar),
-        Positioned(right: -2, top: 1, bottom: 1, width: 14, child: bar),
-      ],
-    );
-  }
+  /// 내가 신청한 명언 카드에 겹쳐 그리는 홈과 같은 좌우 파란 테두리.
+  ///
+  /// 흰 배경에서 카드 위아래 경계가 사라지지 않도록 기존 초록 테두리는 남겨 두고 그 위에
+  /// 그린다. 전경 장식이라 레이아웃에는 영향이 없다.
+  static final BoxDecoration _ownRequestOverlay = BoxDecoration(
+    borderRadius: BorderRadius.circular(24),
+    border: RequestQuoteRequester.ownCardBorder,
+  );
 
   // 저자 아이템 위젯
   Widget _buildAuthorItem(String author) {
@@ -1326,13 +1317,14 @@ class _SearchScreenState extends State<SearchScreen> {
     final isOwnRequest = _ownRequestQuoteIds.contains(quoteId);
     final requestBadge = _buildRequestBadge(quoteId, isOwnRequest);
 
-    final card = Container(
+    return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 23),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: _quoteCardBorder),
       ),
+      foregroundDecoration: isOwnRequest ? _ownRequestOverlay : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1374,7 +1366,6 @@ class _SearchScreenState extends State<SearchScreen> {
         ],
       ),
     );
-    return isOwnRequest ? _withOwnRequestBars(card) : card;
   }
 }
 
