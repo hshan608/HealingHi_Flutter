@@ -399,13 +399,13 @@ class _TutorialCallout extends StatelessWidget {
                 height: 28,
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(
-                  color: Color(0xFFF8E3DF),
+                  color: Color(0xFF81A684),
                   shape: BoxShape.circle,
                 ),
                 child: Text(
                   '$number',
                   style: const TextStyle(
-                    color: Color(0xFF9B5D5D),
+                    color: Colors.white,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
