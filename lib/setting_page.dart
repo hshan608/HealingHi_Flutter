@@ -8,6 +8,7 @@ import 'package:in_app_review/in_app_review.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:typed_data';
 import 'dart:io';
+import 'background_return.dart';
 import 'installation_identity.dart';
 import 'rank_medal.dart';
 import 'nickname_generator.dart';
@@ -653,7 +654,7 @@ class _QuoteRequestPageState extends State<_QuoteRequestPage> {
 
   Widget _buildImagePicker() {
     return GestureDetector(
-      onTap: _pickAuthorImage,
+      onTap: () => BackgroundReturn.ignoreDuring(_pickAuthorImage),
       child: Container(
         width: double.infinity,
         // Figma IMG Box: 높이 136
@@ -1209,7 +1210,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
 
     switch (action) {
       case _ProfileImageAction.select:
-        await _pickAndUploadImage();
+        await BackgroundReturn.ignoreDuring(_pickAndUploadImage);
         return;
       case _ProfileImageAction.delete:
         await _deleteProfileImage();

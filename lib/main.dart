@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'home_page.dart';
 import 'ad_helper.dart';
+import 'background_return.dart';
 import 'search_page.dart';
 import 'like_page.dart';
 import 'setting_page.dart';
@@ -194,7 +195,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   bool _isInterstitialLoading = false;
   bool _isInterstitialShowing = false;
   bool _hasPendingInterstitialRequest = false;
-  bool _didEnterBackground = false;
+  final _backgroundReturn = BackgroundReturn();
   late final TutorialProgressStore _tutorialStore;
   Map<String, bool> _tutorialProgress = <String, bool>{};
   bool _tutorialStateLoaded = false;
@@ -220,17 +221,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
 
-    // 다른 앱으로 이동해 실제로 백그라운드에 들어간 경우만 기록한다.
-    // 전면 광고 자체가 만드는 생명주기 변경은 복귀 광고로 계산하지 않는다.
-    if ((state == AppLifecycleState.paused ||
-            state == AppLifecycleState.hidden) &&
-        !_isInterstitialShowing) {
-      _didEnterBackground = true;
-      return;
-    }
-
-    if (state == AppLifecycleState.resumed && _didEnterBackground) {
-      _didEnterBackground = false;
+    if (_backgroundReturn.didReturn(
+      state,
+      isAdShowing: _isInterstitialShowing,
+    )) {
       _requestInterstitial();
     }
   }
