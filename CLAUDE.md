@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 프로젝트 개요
 
-힐링하이(HealingHi)는 명언을 탐색·보관·공유하는 Flutter 앱이다. 백엔드는 Supabase이며 **로그인 절차가 없다**. 대신 설치 단위로 생성한 UUID 하나가 사용자 식별자·인증 수단·RLS 판정 기준을 모두 겸한다. 이 구조가 코드 전반의 제약을 결정하므로 아래 "설치 식별" 절을 먼저 읽어야 한다.
+힐링하이(HealingHi)는 명언을 탐색·보관·공유하는 Flutter 앱이다. 백엔드는 Supabase이며 **일반 사용자는 로그인 절차가 없다**(관리자만 계정으로 로그인한다). 대신 설치 단위로 생성한 UUID 하나가 사용자 식별자·인증 수단·RLS 판정 기준을 모두 겸한다. 이 구조가 코드 전반의 제약을 결정하므로 아래 "설치 식별" 절을 먼저 읽어야 한다.
 
 ## 개발 명령
 
@@ -60,7 +60,8 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `search_page.dart` | `SearchScreen` — 저자/본문/주제 탭 검색 |
 | `like_page.dart` | `BookmarkScreen` — 보관함 |
 | `setting_page.dart` | `MyPageScreen` — 프로필, 언어, 알림, 공유 등급, 랭킹, 명언 신청 |
-| `admin_page.dart` | `AdminPage` — 명언 신청 승인/거절 |
+| `admin_page.dart` | `AdminPage` — 관리자 로그인, 명언 신청 승인/거절 |
+| `admin_auth.dart` | `AdminAuth` — 관리자 로그인·로그아웃, 재로그인이 필요한 오류 판정 |
 | `tutorial.dart` | 튜토리얼 오버레이·진행 상태 저장 |
 | `notification_service.dart` | 매일 명언 로컬 알림 |
 | `installation_identity.dart` | 설치 UUID 발급·보관 |
@@ -120,9 +121,14 @@ RPC를 거쳐야 하는 작업:
 | `submit_quote_request(text, resoner, tag)` | 30회 공유 조건 검사와 카운터 리셋을 한 트랜잭션에서 수행. **직접 insert는 정책상 차단됨** |
 | `get_share_leaderboard()` | RLS 때문에 남의 `users` 행을 읽을 수 없어 랭킹은 함수로만 조회 |
 | `is_nickname_available(p_user_id)` | 중복 확인도 남의 행 조회가 필요 |
-| `admin_login` / `admin_get_pending_quotes` / `admin_approve_quote` / `admin_reject_quote` / `admin_change_password` | 관리자 기능 전체. 비밀번호 해시는 `private.admin_config`(bcrypt)에 있고 `private` 스키마는 anon에서 접근 불가 |
+| `is_admin` / `admin_get_pending_quotes` / `admin_approve_quote` / `admin_reject_quote` | 관리자 기능 전체. `authenticated`만 실행할 수 있고, 함수 안에서 `private.admins` 등록 여부를 다시 확인한다. `private` 스키마는 anon·authenticated에서 접근 불가 |
 
-관리자 인증은 상태를 서버에 두지 않는다. `private.check_admin_password()`가 호출마다 검증하고, 설치 ID 단위로 5회 실패 시 15분 잠금한다. 클라이언트는 비밀번호를 `_AdminPageState._authenticatedPassword`(static, 메모리 전용)에 들고 매 RPC마다 다시 보낸다.
+관리자 권한은 설치 ID가 아니라 **Supabase Auth 계정**으로 판정한다(마이그레이션 `20261229234500`). 기기를 바꾸거나 재설치해도 같은 계정으로 로그인하면 된다. 계정이 있어도 `private.admins`에 없으면 42501로 거절되므로, 공개 회원가입으로 만든 계정은 관리자가 될 수 없다.
+
+- 관리자 추가: Supabase Dashboard → Authentication → Users에서 계정을 만든 뒤(Auto Confirm) SQL Editor에서 `insert into private.admins (user_id) select id from auth.users where email = '...';`
+- 관리자 해제: `private.admins`에서 해당 행을 지운다. 이미 로그인된 기기도 다음 요청부터 거절된다.
+- 세션은 기기에 저장되어 앱을 다시 켜도 유지된다. 로그인 중에는 관리자의 **모든 요청이 `authenticated` 역할**로 나가므로, RLS 정책과 GRANT를 추가할 때 `anon`에만 주면 관리자 기기에서만 화면이 비어 보인다.
+- `public` 스키마에 새로 만든 함수는 기본 권한으로 `anon`에도 EXECUTE가 부여된다. 관리자 함수를 추가할 때는 `revoke all ... from public, anon`까지 해야 한다.
 
 Storage는 `avatars` 버킷 하나를 쓰고 경로 규칙이 정책에 하드코딩되어 있다 — `profiles/{설치ID}.{ext}`, `quote_requests/{설치ID}/{신청ID}.{ext}`. 경로 형식을 바꾸면 RLS가 업로드를 거부한다. 버킷의 `allowed_mime_types`는 표준 MIME(`image/jpeg` 등)만 허용하므로 `contentType`을 `'image/$ext'`로 조합하면 `.jpg` 파일이 415로 거절된다. `ImageMime.fromExtension()`을 써야 한다.
 

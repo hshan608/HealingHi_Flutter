@@ -169,15 +169,8 @@ create table if not exists private.admin_config (
   updated_at timestamptz not null default now()
 );
 
-insert into private.admin_config (singleton, password_hash)
-values (
-  true,
-  '$2a$12$gY7Z6sRUCXgqhg63Z4slAOw7WofGNqHL1qk9Xb16xe2ulZVa/xCBC'
-)
-on conflict (singleton)
-do update set
-  password_hash = excluded.password_hash,
-  updated_at = now();
+-- 초기 비밀번호 해시 삽입문은 저장소가 공개되어 있어 제거했다.
+-- 이 비밀번호 방식 자체는 20261229234500_admin_account_login.sql에서 삭제된다.
 
 create table if not exists private.admin_login_attempts (
   installation_id text primary key,

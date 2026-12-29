@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'admin_auth.dart';
 import 'typographic_quotes.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -12,12 +13,12 @@ class AdminPage extends StatefulWidget {
 }
 
 class _AdminPageState extends State<AdminPage> {
-  // 메모리에만 유지되며 앱 프로세스가 종료되면 다시 인증해야 합니다.
-  static String? _authenticatedPassword;
-
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _passwordObscured = true;
-  bool _passwordError = false;
+  bool _isLoggedIn = AdminAuth.hasSession;
+  bool _isLoggingIn = false;
+  String? _loginError;
 
   List<Map<String, dynamic>> _pendingQuotes = [];
   Map<String, String> _applicantNames = {}; // device_id -> user_id
@@ -27,26 +28,22 @@ class _AdminPageState extends State<AdminPage> {
   @override
   void initState() {
     super.initState();
-    if (_authenticatedPassword != null) {
+    if (_isLoggedIn) {
       _loadPendingQuotes();
     }
   }
 
   @override
   void dispose() {
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _loadPendingQuotes() async {
-    final password = _authenticatedPassword;
-    if (password == null) return;
     setState(() => _isLoading = true);
     try {
-      final response = await supabase.rpc(
-        'admin_get_pending_quotes',
-        params: {'p_password': password},
-      );
+      final response = await supabase.rpc('admin_get_pending_quotes');
       final quotes = List<Map<String, dynamic>>.from(response as List);
       final nameMap = <String, String>{};
       final imageMap = <String, String?>{};
@@ -73,49 +70,68 @@ class _AdminPageState extends State<AdminPage> {
     } catch (e) {
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('로드 실패: $e'), backgroundColor: Colors.red),
-        );
+        _handleRequestError('로드 실패', e);
       }
     }
   }
 
-  Future<void> _checkPassword() async {
+  Future<void> _login() async {
+    final email = _emailController.text.trim();
     final password = _passwordController.text;
-    try {
-      final isValid = await supabase.rpc(
-        'admin_login',
-        params: {'p_password': password},
-      );
-      if (!mounted) return;
-      if (isValid == true) {
-        setState(() {
-          _authenticatedPassword = password;
-          _passwordError = false;
-        });
-        await _loadPendingQuotes();
-        return;
-      }
-      setState(() {
-        _passwordError = true;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _passwordError = true;
-      });
+    if (_isLoggingIn) return;
+    if (email.isEmpty || password.isEmpty) {
+      setState(() => _loginError = '이메일과 비밀번호를 입력해 주세요');
+      return;
     }
+
+    setState(() {
+      _isLoggingIn = true;
+      _loginError = null;
+    });
+    final result = await AdminAuth.login(email, password);
+    if (!mounted) return;
+
+    final succeeded = result == AdminLoginResult.success;
+    setState(() {
+      _isLoggingIn = false;
+      _isLoggedIn = succeeded;
+      _loginError = succeeded ? null : result.message;
+    });
+    if (succeeded) {
+      _passwordController.clear();
+      await _loadPendingQuotes();
+    }
+  }
+
+  Future<void> _logout({String? message}) async {
+    setState(() {
+      _isLoggedIn = false;
+      _loginError = message;
+      _pendingQuotes = [];
+      _applicantNames = {};
+      _quoteImageUrls = {};
+    });
+    await AdminAuth.logout();
+  }
+
+  /// 세션 만료나 권한 해제면 로그인 화면으로 돌려보내고, 그 외 오류는 안내만 한다.
+  void _handleRequestError(String label, Object error) {
+    if (AdminAuth.requiresLogin(error)) {
+      _logout(message: '로그인이 만료되었거나 관리자 권한이 없습니다');
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$label: $error'), backgroundColor: Colors.red),
+    );
   }
 
   Future<void> _approveQuote(Map<String, dynamic> quote) async {
     final rowId = quote['id'].toString();
-    final password = _authenticatedPassword;
-    if (password == null) return;
 
     try {
       final approved = await supabase.rpc(
         'admin_approve_quote',
-        params: {'p_password': password, 'p_request_id': int.parse(rowId)},
+        params: {'p_request_id': int.parse(rowId)},
       );
       if (approved != true) throw Exception('이미 처리되었거나 존재하지 않는 신청입니다.');
 
@@ -132,22 +148,18 @@ class _AdminPageState extends State<AdminPage> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('승인 실패: $e'), backgroundColor: Colors.red),
-        );
+        _handleRequestError('승인 실패', e);
       }
     }
   }
 
   Future<void> _rejectQuote(Map<String, dynamic> quote) async {
     final rowId = quote['id'].toString();
-    final password = _authenticatedPassword;
-    if (password == null) return;
 
     try {
       final rejected = await supabase.rpc(
         'admin_reject_quote',
-        params: {'p_password': password, 'p_request_id': int.parse(rowId)},
+        params: {'p_request_id': int.parse(rowId)},
       );
       if (rejected != true) throw Exception('이미 처리되었거나 존재하지 않는 신청입니다.');
 
@@ -161,9 +173,7 @@ class _AdminPageState extends State<AdminPage> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('거절 실패: $e'), backgroundColor: Colors.red),
-        );
+        _handleRequestError('거절 실패', e);
       }
     }
   }
@@ -180,75 +190,109 @@ class _AdminPageState extends State<AdminPage> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          _authenticatedPassword != null ? '명언 신청 관리' : '관리자 인증',
+          _isLoggedIn ? '명언 신청 관리' : '관리자 로그인',
           style: const TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
             color: Colors.black87,
           ),
         ),
+        actions: [
+          if (_isLoggedIn)
+            IconButton(
+              icon: const Icon(Icons.logout, color: Colors.black87),
+              tooltip: '로그아웃',
+              onPressed: _logout,
+            ),
+        ],
       ),
-      body: _authenticatedPassword != null
-          ? _buildAdminList()
-          : _buildPasswordGate(),
+      body: _isLoggedIn ? _buildAdminList() : _buildLoginForm(),
     );
   }
 
-  Widget _buildPasswordGate() {
+  InputDecoration _loginInputDecoration(String hintText) {
+    return InputDecoration(
+      hintText: hintText,
+      filled: true,
+      fillColor: Colors.white,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
+      ),
+    );
+  }
+
+  Widget _buildLoginForm() {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.lock_outline, size: 64, color: Colors.grey),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _passwordController,
-              obscureText: _passwordObscured,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                hintText: '비밀번호를 입력하세요',
-                errorText: _passwordError ? '비밀번호가 올바르지 않습니다' : null,
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _passwordObscured ? Icons.visibility_off : Icons.visibility,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _passwordObscured = !_passwordObscured;
-                    });
-                  },
-                ),
+        child: AutofillGroup(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.lock_outline, size: 64, color: Colors.grey),
+              const SizedBox(height: 24),
+              TextField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autocorrect: false,
+                autofillHints: const [AutofillHints.username],
+                decoration: _loginInputDecoration('관리자 이메일'),
               ),
-              onSubmitted: (_) => _checkPassword(),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: _checkPassword,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF81A684),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(25),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _passwordController,
+                obscureText: _passwordObscured,
+                autofillHints: const [AutofillHints.password],
+                decoration: _loginInputDecoration('비밀번호').copyWith(
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _passwordObscured
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _passwordObscured = !_passwordObscured;
+                      });
+                    },
                   ),
                 ),
-                child: const Text(
-                  '확인',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                onSubmitted: (_) => _login(),
+              ),
+              if (_loginError != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _loginError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.red, fontSize: 13),
+                ),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: _isLoggingIn ? null : _login,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF81A684),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(25),
+                    ),
+                  ),
+                  child: Text(
+                    _isLoggingIn ? '로그인 중' : '로그인',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
