@@ -49,4 +49,28 @@ void main() {
     expect(fetchCount, 0);
     expect(images, isEmpty);
   });
+
+  test('저자별 이미지는 목록에서 먼저 나온 신청의 사진을 쓴다', () {
+    final authorImages = RequestQuoteImages.byAuthor(
+      const [
+        {'id': 'req_17', 'resoner_kr': '도디'},
+        {'id': 'req_16', 'resoner_kr': '나르롱'},
+        {'id': 'req_12', 'resoner_kr': '나르롱'},
+        {'id': 'req_11', 'resoner_kr': '사진 없는 저자'},
+        {'id': '10001', 'resoner_kr': '공자'},
+        {'id': 'req_10', 'resoner_kr': null},
+      ],
+      const {
+        'req_17': 'https://example.com/17.jpg',
+        'req_16': 'https://example.com/16.jpg',
+        'req_12': 'https://example.com/12.jpg',
+        'req_10': 'https://example.com/10.jpg',
+      },
+    );
+
+    expect(authorImages, {
+      '도디': 'https://example.com/17.jpg',
+      '나르롱': 'https://example.com/16.jpg',
+    });
+  });
 }

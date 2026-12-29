@@ -44,6 +44,24 @@ class RequestQuoteImages {
     }
   }
 
+  /// [load] 결과를 저자명(`resoner_kr`) 기준으로 바꾼다. 저자 단위로 표시하는 화면용이다.
+  ///
+  /// 같은 저자의 신청이 여러 건이면 [quotes]에서 먼저 나오는 이미지를 쓴다.
+  static Map<String, String> byAuthor(
+    Iterable<Map<String, dynamic>> quotes,
+    Map<String, String> imageUrls,
+  ) {
+    final authorImageUrls = <String, String>{};
+    for (final quote in quotes) {
+      final author = quote['resoner_kr']?.toString();
+      final imageUrl = imageUrls[quote['id']?.toString()];
+      if (author != null && imageUrl != null) {
+        authorImageUrls.putIfAbsent(author, () => imageUrl);
+      }
+    }
+    return authorImageUrls;
+  }
+
   static Future<List<dynamic>> _fetch(List<int> requestIds) => Supabase
       .instance
       .client

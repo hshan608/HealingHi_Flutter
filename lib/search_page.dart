@@ -71,6 +71,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Map<String, String> _authorImageFileMap = {}; // resoner_kr -> imagefile
   Map<String, String> _authorEngMap = {}; // resoner_kr -> resoner_eng
   Map<String, String> _requestQuoteImages = {}; // 'req_42' -> image_url
+  Map<String, String> _authorRequestImages = {}; // resoner_kr -> image_url
 
   @override
   void initState() {
@@ -129,6 +130,10 @@ class _SearchScreenState extends State<SearchScreen> {
         _filteredQuotes = _allQuotes; // 초기에는 모든 명언 표시
         _authorImageFileMap = imageFileMap;
         _authorEngMap = engMap;
+        _authorRequestImages = RequestQuoteImages.byAuthor(
+          quotes,
+          _requestQuoteImages,
+        );
         _isLoading = false;
       });
     } catch (error) {
@@ -1038,10 +1043,15 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   /// 저자 이미지 원형 아바타
+  ///
+  /// 내장 이미지가 없는 저자만 신청 때 올린 사진을 쓴다. 신청 사진을 우선하면
+  /// 유명 저자의 대표 이미지가 임의의 신청 사진으로 바뀐다.
   Widget _buildAuthorAvatar(String author, {required double size}) {
+    final imagePath = _getAuthorImagePath(author);
     return _buildCircleImage(
       size: size,
-      imagePath: _getAuthorImagePath(author),
+      imagePath: imagePath,
+      networkUrl: imagePath == null ? _authorRequestImages[author] : null,
     );
   }
 
