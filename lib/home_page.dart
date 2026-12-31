@@ -68,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // 게시 안내 팝업을 이미 보여준 내 신청 명언 ID 목록(SharedPreferences 키)
   static const _seenOwnRequestQuoteIdsKey = 'seen_own_request_quote_ids';
 
-  final Set<String> _shownInterstitialKeys = {}; // quote 인덱스와 스크롤 방향별 광고 이력
+  final Set<int> _shownInterstitialIndexes = {}; // 전면 광고를 이미 요청한 quote 인덱스
 
   @override
   void initState() {
@@ -105,16 +105,9 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  String _interstitialKey(int quoteIndex, ScrollDirection direction) {
-    return '$quoteIndex:${direction.name}';
-  }
-
-  // 전면 광고 표시 (quoteIndex와 스크롤 방향 기준 중복 방지)
-  void _showInterstitialAd(int quoteIndex, ScrollDirection direction) {
-    final interstitialKey = _interstitialKey(quoteIndex, direction);
-    if (_shownInterstitialKeys.contains(interstitialKey)) return;
-
-    _shownInterstitialKeys.add(interstitialKey);
+  // 전면 광고 표시 (quoteIndex 기준 중복 방지)
+  void _showInterstitialAd(int quoteIndex) {
+    if (!_shownInterstitialIndexes.add(quoteIndex)) return;
 
     // 광고가 표시되는 시점에 진행 중인 빠른 관성 스크롤을 즉시 멈춘다.
     if (_quoteScrollController.hasClients) {
@@ -706,16 +699,16 @@ class _HomeScreenState extends State<HomeScreen> {
         if (quoteIndex >= _quotes.length) return const SizedBox.shrink();
 
         // 50번째 명언마다 전면 광고 트리거 (49, 99, 149 ... 번째 인덱스)
-        final scrollDirection = _quoteScrollController.hasClients
-            ? _quoteScrollController.position.userScrollDirection
-            : ScrollDirection.idle;
-        final interstitialKey = _interstitialKey(quoteIndex, scrollDirection);
-        if (quoteIndex > 0 &&
+        // 목록을 아래로 내릴 때(reverse)만 표시하고, 위로 올릴 때는 표시하지 않는다.
+        final isScrollingDown =
+            _quoteScrollController.hasClients &&
+            _quoteScrollController.position.userScrollDirection ==
+                ScrollDirection.reverse;
+        if (isScrollingDown &&
             (quoteIndex + 1) % interstitialFrequency == 0 &&
-            scrollDirection != ScrollDirection.idle &&
-            !_shownInterstitialKeys.contains(interstitialKey)) {
+            !_shownInterstitialIndexes.contains(quoteIndex)) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            _showInterstitialAd(quoteIndex, scrollDirection);
+            _showInterstitialAd(quoteIndex);
           });
         }
 

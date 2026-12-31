@@ -41,7 +41,7 @@ void main() {
     );
   });
 
-  testWidgets('홈 전면 광고는 명언 50개를 스크롤할 때마다 요청한다', (tester) async {
+  testWidgets('홈 전면 광고는 아래로 명언 50개를 스크롤할 때마다만 요청한다', (tester) async {
     tester.view.physicalSize = const Size(440, 956);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -61,6 +61,24 @@ void main() {
     final seenCards = <String>{};
     final cardCountsAtAd = <int>[];
     var requestCount = 0;
+    var requestCountAtBottom = 0;
+    var scrollOffset = 0.0;
+
+    // 손가락을 [dy]만큼 끌어 목록을 움직인다. 음수면 아래로 내려간다.
+    Future<void> drag(double dy, {void Function()? whileDragging}) async {
+      final gesture = await tester.startGesture(const Offset(220, 500));
+      // 첫 이동은 드래그 시작으로만 처리되어 목록이 움직이지 않는다.
+      await gesture.moveBy(Offset(0, dy.sign * 20));
+      await gesture.moveBy(Offset(0, dy));
+      await tester.pump();
+      whileDragging?.call();
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 500));
+      scrollOffset = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .pixels;
+    }
 
     try {
       await tester.pumpWidget(
@@ -73,24 +91,26 @@ void main() {
 
       final quoteText = RegExp(r'^명언 \d+$');
       for (var step = 0; step < 600 && seenCards.length < 110; step++) {
-        final gesture = await tester.startGesture(const Offset(220, 600));
-        // 첫 이동은 드래그 시작으로만 처리되어 목록이 움직이지 않는다.
-        await gesture.moveBy(const Offset(0, -20));
-        await gesture.moveBy(const Offset(0, -120));
-        await tester.pump();
+        await drag(
+          -120,
+          whileDragging: () {
+            for (final text in tester.widgetList<Text>(
+              find.byType(Text, skipOffstage: false),
+            )) {
+              final data = text.data;
+              if (data != null && quoteText.hasMatch(data)) seenCards.add(data);
+            }
+            while (cardCountsAtAd.length < requestCount) {
+              cardCountsAtAd.add(seenCards.length);
+            }
+          },
+        );
+      }
+      requestCountAtBottom = requestCount;
 
-        for (final text in tester.widgetList<Text>(
-          find.byType(Text, skipOffstage: false),
-        )) {
-          final data = text.data;
-          if (data != null && quoteText.hasMatch(data)) seenCards.add(data);
-        }
-        while (cardCountsAtAd.length < requestCount) {
-          cardCountsAtAd.add(seenCards.length);
-        }
-
-        await gesture.up();
-        await tester.pump(const Duration(milliseconds: 500));
+      // 100번째와 50번째 카드를 다시 지나 맨 위까지 올라간다.
+      for (var step = 0; step < 600 && scrollOffset > 0; step++) {
+        await drag(120);
       }
     } finally {
       FlutterError.onError = originalOnError;
@@ -99,5 +119,7 @@ void main() {
 
     expect(seenCards, hasLength(110));
     expect(cardCountsAtAd, [50, 100]);
+    expect(scrollOffset, 0, reason: '맨 위까지 올라가야 한다');
+    expect(requestCount, requestCountAtBottom, reason: '위로 올릴 때는 요청하지 않는다');
   });
 }
