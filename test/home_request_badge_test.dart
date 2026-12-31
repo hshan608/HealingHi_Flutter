@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healing_hi/home_page.dart';
+import 'package:healing_hi/quote_feed.dart';
 import 'package:healing_hi/resoner_image_helper.dart';
 // ignore: depend_on_referenced_packages
 import 'package:http/http.dart' as http;
@@ -19,6 +20,8 @@ void main() {
   const longNickname = '서른글자까지지을수있는아주아주길고긴닉네임을가진사용자입니다';
 
   var requesterStatus = 200;
+
+  setUp(QuoteFeed.clear);
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();

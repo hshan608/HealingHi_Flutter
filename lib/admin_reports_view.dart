@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'quote_feed.dart';
 import 'user_report.dart';
 
 /// 관리자 화면의 "사용자 신고" 탭. 미처리 신고를 대상 사용자별로 묶어 보여 준다.
@@ -67,6 +68,7 @@ class _AdminReportsViewState extends State<AdminReportsView> {
       params: {'p_public_id': publicId},
     );
     if (changed != true) throw Exception('이미 처리되었거나 없는 사용자입니다.');
+    QuoteFeed.clear(); // 초기화한 닉네임이 신청 명언 배지에 남지 않게 한다.
   }
 
   /// 공개 URL로 계속 열리지 않도록 파일을 먼저 지우고 연결을 끊는다.

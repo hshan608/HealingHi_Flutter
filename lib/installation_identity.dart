@@ -1,9 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:device_info_plus/device_info_plus.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 
@@ -17,7 +14,6 @@ class InstallationIdentity {
   static const _storage = FlutterSecureStorage();
 
   static String? _id;
-  static String? _legacyId;
 
   static String get id {
     final value = _id;
@@ -26,8 +22,6 @@ class InstallationIdentity {
     }
     return value;
   }
-
-  static String? get legacyId => _legacyId;
 
   /// 이미지 경로처럼 외부에 공개되는 곳에 쓰는 ID.
   ///
@@ -50,20 +44,5 @@ class InstallationIdentity {
     }
 
     _id = storedId;
-    _legacyId = await _readLegacyDeviceId();
-  }
-
-  static Future<String?> _readLegacyDeviceId() async {
-    if (kIsWeb) return null;
-
-    final deviceInfo = DeviceInfoPlugin();
-    if (Platform.isAndroid) return (await deviceInfo.androidInfo).id;
-    if (Platform.isIOS) {
-      return (await deviceInfo.iosInfo).identifierForVendor;
-    }
-    if (Platform.isWindows) return (await deviceInfo.windowsInfo).deviceId;
-    if (Platform.isLinux) return (await deviceInfo.linuxInfo).machineId;
-    if (Platform.isMacOS) return (await deviceInfo.macOsInfo).systemGUID;
-    return null;
   }
 }

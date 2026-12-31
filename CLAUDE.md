@@ -71,10 +71,11 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `installation_identity.dart` | 설치 UUID 발급·보관, 이미지 경로용 공개 ID(`publicId`) 계산 |
 | `resoner_image_helper.dart` | 저자 이미지 자산 해석 |
 | `quote_share.dart` | 명언 카드 이미지 캡처·공유 공용 로직(`QuoteShare`, `QuoteShareCard`). 홈·보관함이 함께 사용 |
+| `quote_feed.dart` | `QuoteFeed.load()` — 명언 전체와 신청 명언 부가 정보(이미지·내 신청·닉네임)를 메모리에 30분 보관. 홈·검색이 함께 사용(아래 "앱 시작과 명언 재사용" 절) |
 | `request_quote_images.dart` | `RequestQuoteImages.load()` — 신청 명언(`req_`) 저자 이미지 URL 일괄 조회. 홈·검색·보관함이 함께 사용. 조회 실패 시 예외 대신 `null`을 돌려줘 명언 목록은 그대로 표시된다. 화면에서 `request_quote_images`를 직접 조회하지 않는다. `byAuthor()`는 저자 단위 화면(검색의 저자 목록·팝업)용이며, 내장 저자 이미지가 없을 때만 쓴다. `withAuthorInfo()`는 신청 명언에 같은 이름의 기존 저자 정보(`resoner_eng`·`imagefile`)를 채워 기존 사진을 찾게 한다 |
 | `request_quote_requester.dart` | `RequestQuoteRequester` — 신청 명언의 신청자 조회(`loadOwnIds()`·`loadNicknames()`, 실패 시 `null`)와 카드 배지(`badge()`)·내 신청 색과 테두리(`ownColor`·`ownCardBorder`). 홈·검색·보관함이 함께 사용 |
 | `app_popup.dart` | Figma 400×241 공용 안내 팝업(`AppNoticePopup`, `showAppNoticePopup`). 신청 완료·리뷰 확인·신청 승인 알림에 사용 |
-| `ad_helper.dart`, `nickname_generator.dart` | AdMob 유닛 ID, 결정적 닉네임 생성 |
+| `ad_helper.dart`, `nickname_generator.dart` | AdMob 초기화(`AdHelper.ensureInitialized()`)와 유닛 ID, 결정적 닉네임 생성 |
 | `background_return.dart` | `BackgroundReturn` — 다른 앱에서 돌아왔는지 판정(복귀 전면 광고 조건). 사진 선택처럼 앱이 직접 여는 외부 화면은 `ignoreDuring()`으로 감싸 제외한다 |
 | `return_ad_limit.dart` | `ReturnAdLimit` — 복귀 전면 광고를 1시간에 한 번으로 제한. 마지막 표시 시각을 SharedPreferences에 저장한다 |
 | `card_heart_icon.dart` | `CardHeartIcon` — 홈·검색 카드 하트 아이콘. `LikeButton`은 보관 시에만 효과를 그리므로 해제(활성→비활성) 애니메이션을 여기서 재생한다. `likeBuilder` 안에서 쓰고 `identity`에 명언 ID를 넘긴다 |
@@ -105,6 +106,14 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 - `RepaintBoundary.toImage`(공유 카드 캡처)와 튜토리얼의 `localToGlobal` → `globalToLocal` 측정은 스케일 안팎을 왕복하므로 영향을 받지 않는다. 단, `localToGlobal` 결과를 화면 픽셀로 직접 쓰는 코드를 새로 넣으면 배율만큼 어긋난다.
 - 기준 기기를 바꾸려면 `AppScale.referenceWidth` 한 곳만 고친다. `test/responsive_test.dart`가 배율·인셋·히트 테스트·기준 기기 1.0 동작을 고정한다.
 
+### 앱 시작과 명언 재사용
+
+- **`runApp()` 앞에는 첫 화면에 꼭 필요한 것만 둔다**(`.env` → 설치 ID → `Supabase.initialize`). 네트워크를 기다리는 작업을 앞에 넣으면 통신이 나쁠 때 빈 화면에서 멈춘다. 위젯 데이터와 알림 갱신은 `_updateAfterFirstFrame()`에서 첫 화면 뒤에 실행한다.
+- AdMob은 첫 광고를 불러올 때 `AdHelper.ensureInitialized()`가 초기화한다. 광고를 새로 넣을 때도 `load()` 전에 이 함수를 기다리고 `false`(미지원 플랫폼)면 불러오지 않는다.
+- 하단 메뉴를 옮기면 화면이 버려졌다가 새로 만들어진다. 홈·검색은 `QuoteFeed`에 보관된 목록을 다시 쓰고, 당겨서 새로고침하거나 30분이 지나면 서버에서 다시 받는다. 부가 정보 조회가 하나라도 실패한 목록은 보관하지 않는다.
+- **명언 목록이나 신청자 닉네임 표시를 바꾸는 작업을 추가하면 성공 후 `QuoteFeed.clear()`를 호출한다.** 현재 명언 승인, 닉네임 초기화 등 관리자 처리, 사용자 신고·숨기기가 호출한다.
+- 테스트에서 `HomeScreen`·`SearchScreen`을 띄울 때는 `setUp(QuoteFeed.clear)`로 앞 테스트의 목록을 비운다.
+
 ### 설치 식별 — 모든 데이터 접근의 전제
 
 1. `InstallationIdentity.initialize()`가 `flutter_secure_storage`에서 UUID v4를 읽거나 새로 발급한다.
@@ -117,7 +126,7 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 - `Supabase.instance.client` 이외의 클라이언트를 새로 만들면 헤더가 빠져 모든 읽기·쓰기가 조용히 빈 결과를 내거나 실패한다.
 - **설치 ID(`InstallationIdentity.id`)는 인증 수단이므로 이미지 URL·RPC 결과 등 남이 볼 수 있는 곳에 넣지 않는다.** 공개되는 곳에는 단방향 해시인 `InstallationIdentity.publicId`를 쓴다. DB의 `public.request_public_id()`와 계산식이 같아야 하며(`test/installation_identity_test.dart`가 값을 고정한다), 한쪽만 바꾸면 모든 이미지 업로드가 RLS로 거부된다.
 - secure storage 키는 `healing_hi_installation_id_v2`다. v1 ID는 공개 이미지 URL에 노출된 적이 있어 정식 출시 전에 폐기했다. 출시 후 키를 바꾸면 모든 사용자가 데이터를 잃는다.
-- `device_info_plus`는 이제 **legacy 이관 용도로만** 남아 있다. 앱 시작 시 `claim_legacy_installation` RPC가 구버전 하드웨어 ID 기반 행을 새 UUID로 옮기며, 이 함수는 **2026-10-01 UTC 이후 항상 false를 반환**한다(마이그레이션 `202607280002` 참조).
+- 구버전 하드웨어 ID 기반 행을 새 UUID로 옮기던 `claim_legacy_installation` RPC는 **2026-10-01 UTC 이후 항상 false를 반환**해(마이그레이션 `202607280002`) 앱에서 호출과 `device_info_plus`를 제거했다. 함수는 DB에 남아 있다.
 - 앱 재설치로 secure storage가 비워지면 새 사용자가 된다. 이전 보관함·공유 카운트는 복구 경로가 없다.
 
 ### RLS와 RPC 경계
@@ -241,7 +250,7 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 
 - `final supabase = Supabase.instance.client;`가 `main.dart`, `home_page.dart`, `search_page.dart`, `like_page.dart`, `setting_page.dart`, `admin_page.dart`에 각각 top-level로 선언되어 있다. 새 화면을 만들 때도 이 패턴을 따르거나, 공용 모듈로 정리하려면 전부 함께 바꿔야 한다.
 - `users.language`(`kor`/`eng`)는 저장·표시만 되고 **실제 화면은 항상 `text_kr` / `resoner_kr`을 렌더링한다.** `text_eng` / `tag_eng` 컬럼은 현재 어디서도 표시에 쓰이지 않으며, `resoner_eng`는 저자 이미지 매칭 전용이다. 다국어를 실제로 붙이려면 표시 계층 전체를 손봐야 한다.
-- 홈 화면은 `quotes` 전체를 `select()`로 받아 클라이언트에서 `shuffle()`한다. 데이터가 늘어나면 이 경로가 먼저 문제가 된다.
+- `QuoteFeed`는 `quotes` 전체를 `select()`로 받고 홈은 클라이언트에서 `shuffle()`한다. 데이터가 늘어나면 이 경로가 먼저 문제가 된다.
 - 로그 출력이 `print()`와 `debugPrint()`로 섞여 있다. `analysis_options.yaml`은 `flutter_lints` 기본값이라 `avoid_print`가 켜져 있지 않다.
 - `.env.development`와 `.env.production`은 `pubspec.yaml`의 assets에 등재되어 **앱 번들에 포함된다.** 서버에서만 알아야 하는 비밀은 여기에 두면 안 된다.
 - `.github/workflows/supabase-keep-alive.yml`이 주 2회 `quotes`를 조회해 무료 플랜 프로젝트의 휴면을 막는다. `SUPABASE_URL` / `SUPABASE_KEY` 리포지토리 시크릿에 의존한다.
@@ -252,4 +261,4 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 - Android: `minSdkVersion 21`. 알림·부팅 권한과 `UCropActivity`가 매니페스트에 선언되어 있다.
 - iOS: 알림 권한을 초기화 시점이 아니라 사용자가 켤 때 요청한다(`requestAlertPermission: false`).
 - Windows / Linux / macOS: 빌드는 되지만 AdMob(`AdHelper`가 `UnsupportedError`)과 로컬 알림(`isSupported == false`)이 동작하지 않는다.
-- Web: `InstallationIdentity`의 legacy 조회가 `null`을 반환하며 secure storage 동작이 다르다. 실사용 대상이 아니다.
+- Web: secure storage 동작이 다르다. 실사용 대상이 아니다.

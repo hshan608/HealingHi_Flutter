@@ -7,6 +7,7 @@ import 'package:healing_hi/home_page.dart';
 import 'package:healing_hi/installation_identity.dart';
 import 'package:healing_hi/like_page.dart';
 import 'package:healing_hi/quote_share.dart';
+import 'package:healing_hi/quote_feed.dart';
 import 'package:healing_hi/resoner_image_helper.dart';
 import 'package:healing_hi/search_page.dart';
 // ignore: depend_on_referenced_packages
@@ -34,6 +35,8 @@ void main() {
     {'id': 'req_16', 'text_kr': '새 저자 문장', 'resoner_kr': '새 저자'},
     {'id': 'req_17', 'text_kr': '간디 신청 문장', 'resoner_kr': '마하트마 간디'},
   ];
+
+  setUp(QuoteFeed.clear);
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();

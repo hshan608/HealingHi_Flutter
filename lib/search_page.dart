@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:like_button/like_button.dart';
 import 'card_heart_icon.dart';
 import 'installation_identity.dart';
+import 'quote_feed.dart';
 import 'request_quote_images.dart';
 import 'request_quote_requester.dart';
 import 'resoner_image_helper.dart';
@@ -98,22 +99,12 @@ class _SearchScreenState extends State<SearchScreen> {
     return ResonerImageHelper.resolve(imageFile, engName);
   }
 
-  // Supabase에서 명언 데이터 가져오기
-  Future<void> _loadQuotes() async {
+  // 명언 데이터 가져오기. [refresh]면 저장된 목록 대신 서버에서 다시 받는다.
+  Future<void> _loadQuotes({bool refresh = false}) async {
     await ResonerImageHelper.load();
-    final ownIdsFuture = RequestQuoteRequester.loadOwnIds();
-    final nicknamesFuture = RequestQuoteRequester.loadNicknames();
     try {
-      final response = await supabase
-          .from('quotes')
-          .select()
-          .order('created_at', ascending: false);
-
-      final loadedQuotes = List<Map<String, dynamic>>.from(response);
-      final quotes = RequestQuoteImages.withAuthorInfo(
-        loadedQuotes,
-        references: loadedQuotes,
-      );
+      final feed = await QuoteFeed.load(refresh: refresh);
+      final quotes = feed.quotes;
 
       // resoner_kr -> imagefile / resoner_eng 매핑 생성
       final Map<String, String> imageFileMap = {};
@@ -131,10 +122,9 @@ class _SearchScreenState extends State<SearchScreen> {
       }
 
       // 신청 명언 이미지는 부가 정보라, 조회에 실패해도 목록은 그대로 표시한다.
-      _requestQuoteImages =
-          await RequestQuoteImages.load(quotes) ?? _requestQuoteImages;
-      _ownRequestQuoteIds = await ownIdsFuture ?? _ownRequestQuoteIds;
-      _requesterNicknames = await nicknamesFuture ?? _requesterNicknames;
+      _requestQuoteImages = feed.requestImages ?? _requestQuoteImages;
+      _ownRequestQuoteIds = feed.ownRequestIds ?? _ownRequestQuoteIds;
+      _requesterNicknames = feed.requesterNicknames ?? _requesterNicknames;
 
       if (!mounted) return;
       setState(() {
@@ -650,7 +640,7 @@ class _SearchScreenState extends State<SearchScreen> {
     // 저자 검색인 경우
     if (_searchType == 'author') {
       return RefreshIndicator(
-        onRefresh: _loadQuotes,
+        onRefresh: () => _loadQuotes(refresh: true),
         child: ListView.separated(
           padding: _listItemListPadding,
           itemCount: _uniqueAuthors.length,
@@ -664,7 +654,7 @@ class _SearchScreenState extends State<SearchScreen> {
     // 주제 검색인 경우
     if (_searchType == 'subject') {
       return RefreshIndicator(
-        onRefresh: _loadQuotes,
+        onRefresh: () => _loadQuotes(refresh: true),
         child: ListView.separated(
           padding: _listItemListPadding,
           itemCount: _uniqueSubjects.length,
@@ -677,7 +667,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     // 본문 검색인 경우
     return RefreshIndicator(
-      onRefresh: _loadQuotes,
+      onRefresh: () => _loadQuotes(refresh: true),
       child: ListView.separated(
         padding: _quoteCardListPadding,
         itemCount: _filteredQuotes.length,

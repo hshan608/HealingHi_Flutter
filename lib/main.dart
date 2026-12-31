@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'home_page.dart';
@@ -76,12 +77,6 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
-    await NotificationService.instance.initialize();
-  } catch (error) {
-    debugPrint('알림 초기화 실패: $error');
-  }
-
-  try {
     // 환경에 따른 .env 파일 로드
     // 개발: flutter run --dart-define=FLUTTER_ENV=development (기본값)
     // 배포: flutter build apk --dart-define=FLUTTER_ENV=production
@@ -118,36 +113,6 @@ void main() async {
       headers: {'x-installation-id': InstallationIdentity.id},
     );
     print('✅ Supabase 초기화 완료');
-
-    final legacyDeviceId = InstallationIdentity.legacyId;
-    if (legacyDeviceId != null && legacyDeviceId.isNotEmpty) {
-      try {
-        await Supabase.instance.client.rpc(
-          'claim_legacy_installation',
-          params: {'p_legacy_device_id': legacyDeviceId},
-        );
-      } catch (error) {
-        print('기존 사용자 데이터 이전을 건너뜁니다: $error');
-      }
-    }
-
-    // AdMob 초기화
-    print('✅ AdMob 초기화 시작...');
-    await MobileAds.instance.initialize();
-    print('✅ AdMob 초기화 완료');
-
-    // 위젯 데이터 초기화
-    print('✅ 위젯 데이터 초기화 시작...');
-    await WidgetDataManager.initializeWidgetData();
-
-    try {
-      await NotificationService.instance.refreshIfEnabled(
-        Supabase.instance.client,
-      );
-    } catch (error) {
-      debugPrint('명언 알림 갱신 실패: $error');
-    }
-    print('✅ 위젯 데이터 초기화 완료');
   } catch (e, stackTrace) {
     print('❌❌❌ 초기화 오류 발생 ❌❌❌');
     print('오류 메시지: $e');
@@ -155,6 +120,21 @@ void main() async {
   }
 
   runApp(const MyApp());
+  unawaited(_updateAfterFirstFrame());
+}
+
+/// 첫 화면에 필요하지 않은 갱신. 네트워크가 느려도 화면이 바로 뜨도록 첫 화면 뒤에 실행한다.
+/// 광고 초기화는 광고를 처음 불러올 때 [AdHelper.ensureInitialized]가 한다.
+Future<void> _updateAfterFirstFrame() async {
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  await WidgetDataManager.initializeWidgetData();
+  try {
+    await NotificationService.instance.refreshIfEnabled(
+      Supabase.instance.client,
+    );
+  } catch (error) {
+    debugPrint('명언 알림 갱신 실패: $error');
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -240,9 +220,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _loadInterstitialAd() {
+  Future<void> _loadInterstitialAd() async {
     if (_isInterstitialLoading || _interstitialAd != null) return;
     _isInterstitialLoading = true;
+    if (!await AdHelper.ensureInitialized() || !mounted) return;
 
     InterstitialAd.load(
       adUnitId: AdHelper.interstitialAdUnitId,

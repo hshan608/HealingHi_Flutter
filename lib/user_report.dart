@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_popup.dart';
+import 'quote_feed.dart';
 
 /// 신고 사유. [code]는 DB의 `private.user_reports.reason` 허용 값과 같아야 한다.
 enum UserReportReason {
@@ -76,6 +77,7 @@ class UserReport {
         params: {'p_public_id': publicId, 'p_reason': reason.code},
       );
       if (reported != true) throw StateError('신고할 사용자를 찾을 수 없습니다.');
+      QuoteFeed.clear(); // 숨긴 사용자의 닉네임이 신청 명언 배지에 남지 않게 한다.
       if (!context.mounted) return true;
       await _showNotice(
         context,
@@ -111,6 +113,7 @@ class UserReport {
         params: {'p_public_id': publicId, 'p_hidden': hidden},
       );
       if (changed != true) throw StateError('사용자를 찾을 수 없습니다.');
+      QuoteFeed.clear(); // 신청 명언 배지의 닉네임 표시도 함께 바뀐다.
       return true;
     } catch (error) {
       debugPrint('사용자 숨김 변경 실패: $error');

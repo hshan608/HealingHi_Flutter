@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healing_hi/home_page.dart';
+import 'package:healing_hi/quote_feed.dart';
 import 'package:healing_hi/resoner_image_helper.dart';
 // ignore: depend_on_referenced_packages
 import 'package:http/http.dart' as http;
@@ -13,6 +14,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   const seenKey = 'seen_own_request_quote_ids';
+
+  setUp(QuoteFeed.clear);
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();

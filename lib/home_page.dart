@@ -9,8 +9,8 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'dart:math';
 import 'ad_helper.dart';
 import 'installation_identity.dart';
+import 'quote_feed.dart';
 import 'quote_share.dart';
-import 'request_quote_images.dart';
 import 'request_quote_requester.dart';
 import 'responsive.dart';
 import 'resoner_image_helper.dart';
@@ -117,25 +117,19 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.onInterstitialRequested();
   }
 
-  // Supabase에서 명언 데이터 가져오기 (랜덤 순서)
-  Future<void> _loadQuotes() async {
+  // 명언 데이터 가져오기 (랜덤 순서). [refresh]면 저장된 목록 대신 서버에서 다시 받는다.
+  Future<void> _loadQuotes({bool refresh = false}) async {
     await ResonerImageHelper.load();
-    final ownIdsFuture = RequestQuoteRequester.loadOwnIds();
-    final nicknamesFuture = RequestQuoteRequester.loadNicknames();
     try {
-      final response = await supabase.from('quotes').select();
-
-      final quotes = List<Map<String, dynamic>>.from(response);
-      final list = RequestQuoteImages.withAuthorInfo(quotes, references: quotes)
-        ..shuffle(Random());
+      final feed = await QuoteFeed.load(refresh: refresh);
+      final list = [...feed.quotes]..shuffle(Random());
 
       // 승인된 신청 명언은 quotes 테이블에 req_<id> 형식으로 저장된다.
-      final ownRequestQuoteIds = await ownIdsFuture ?? _ownRequestQuoteIds;
+      final ownRequestQuoteIds = feed.ownRequestIds ?? _ownRequestQuoteIds;
 
       // 신청 명언 이미지는 부가 정보라, 조회에 실패해도 목록은 그대로 표시한다.
-      _requestQuoteImages =
-          await RequestQuoteImages.load(list) ?? _requestQuoteImages;
-      _requesterNicknames = await nicknamesFuture ?? _requesterNicknames;
+      _requestQuoteImages = feed.requestImages ?? _requestQuoteImages;
+      _requesterNicknames = feed.requesterNicknames ?? _requesterNicknames;
 
       // 새로 승인된 내 신청 명언은 처음 확인하는 이번 목록에서만 맨 위에 둔다.
       // 안내 팝업을 닫으면 확인한 것으로 저장되어 다음 로드부터는 무작위 순서에 섞인다.
@@ -442,7 +436,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       )
                     : RefreshIndicator(
-                        onRefresh: _loadQuotes,
+                        onRefresh: () => _loadQuotes(refresh: true),
                         child: _buildQuoteListWithAds(),
                       ),
               ),
@@ -790,24 +784,25 @@ class _BannerAdWidgetState extends State<_BannerAdWidget> {
   @override
   void initState() {
     super.initState();
-    BannerAd(
+    _loadBannerAd();
+  }
+
+  Future<void> _loadBannerAd() async {
+    if (!await AdHelper.ensureInitialized() || !mounted) return;
+
+    // 불러오는 중에 화면을 벗어나도 dispose()에서 해제되도록 요청 전에 보관한다.
+    final bannerAd = _bannerAd = BannerAd(
       adUnitId: AdHelper.bannerAdUnitId,
       size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
-        onAdLoaded: (ad) {
-          if (mounted) {
-            setState(() {
-              _bannerAd = ad as BannerAd;
-              _isLoaded = true;
-            });
-          }
+        onAdLoaded: (_) {
+          if (mounted) setState(() => _isLoaded = true);
         },
-        onAdFailedToLoad: (ad, error) {
-          ad.dispose();
-        },
+        onAdFailedToLoad: (ad, _) => ad.dispose(),
       ),
-    ).load();
+    );
+    await bannerAd.load();
   }
 
   @override

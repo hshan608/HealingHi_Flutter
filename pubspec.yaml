@@ -44,7 +44,6 @@ dependencies:
   flutter_dotenv: ^5.1.0
   
   # Device info
-  device_info_plus: ^10.1.2
 
   # Per-installation identity stored in the platform secure store
   flutter_secure_storage: ^10.3.1

@@ -184,9 +184,12 @@ class NotificationService {
     if (!settings.enabled || !isSupported) return;
 
     final quotes = await loadQuotes(client);
+    // 앱을 쓰는 동안 실행되므로, 명언을 받는 사이에 바뀐 설정을 덮어쓰지 않도록 다시 읽는다.
+    final latest = await loadSettings();
+    if (!latest.enabled) return;
     await _scheduleWeeklyRotation(
-      hour: settings.hour,
-      minute: settings.minute,
+      hour: latest.hour,
+      minute: latest.minute,
       quotes: quotes,
     );
   }

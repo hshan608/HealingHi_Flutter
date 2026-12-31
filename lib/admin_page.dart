@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'admin_auth.dart';
 import 'admin_reports_view.dart';
+import 'quote_feed.dart';
 import 'typographic_quotes.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -135,6 +136,7 @@ class _AdminPageState extends State<AdminPage> {
         params: {'p_request_id': int.parse(rowId)},
       );
       if (approved != true) throw Exception('이미 처리되었거나 존재하지 않는 신청입니다.');
+      QuoteFeed.clear(); // 방금 게시한 명언이 홈과 검색에 바로 보이게 한다.
 
       if (mounted) {
         setState(() {

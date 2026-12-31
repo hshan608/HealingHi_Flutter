@@ -46,17 +46,6 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    // 배너 광고는 테스트 환경(데스크톱)을 지원하지 않아 오류를 낸다. 이 오류만 무시하고
-    // 빈 칸으로 그린다. 두 설정은 테스트 본문이 끝나기 전에 되돌려야 한다.
-    final originalOnError = FlutterError.onError;
-    final originalErrorBuilder = ErrorWidget.builder;
-    FlutterError.onError = (details) {
-      if (details.exception is! UnsupportedError) {
-        originalOnError?.call(details);
-      }
-    };
-    ErrorWidget.builder = (_) => const SizedBox.shrink();
-
     // 목록은 섞여 있으므로 순번 대신 지금까지 만들어진 서로 다른 카드 수를 센다.
     final seenCards = <String>{};
     final cardCountsAtAd = <int>[];
@@ -80,41 +69,36 @@ void main() {
           .pixels;
     }
 
-    try {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: HomeScreen(onInterstitialRequested: () => requestCount++),
-        ),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(onInterstitialRequested: () => requestCount++),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    final quoteText = RegExp(r'^명언 \d+$');
+    for (var step = 0; step < 600 && seenCards.length < 110; step++) {
+      await drag(
+        -120,
+        whileDragging: () {
+          for (final text in tester.widgetList<Text>(
+            find.byType(Text, skipOffstage: false),
+          )) {
+            final data = text.data;
+            if (data != null && quoteText.hasMatch(data)) seenCards.add(data);
+          }
+          while (cardCountsAtAd.length < requestCount) {
+            cardCountsAtAd.add(seenCards.length);
+          }
+        },
       );
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 1));
+    }
+    requestCountAtBottom = requestCount;
 
-      final quoteText = RegExp(r'^명언 \d+$');
-      for (var step = 0; step < 600 && seenCards.length < 110; step++) {
-        await drag(
-          -120,
-          whileDragging: () {
-            for (final text in tester.widgetList<Text>(
-              find.byType(Text, skipOffstage: false),
-            )) {
-              final data = text.data;
-              if (data != null && quoteText.hasMatch(data)) seenCards.add(data);
-            }
-            while (cardCountsAtAd.length < requestCount) {
-              cardCountsAtAd.add(seenCards.length);
-            }
-          },
-        );
-      }
-      requestCountAtBottom = requestCount;
-
-      // 100번째와 50번째 카드를 다시 지나 맨 위까지 올라간다.
-      for (var step = 0; step < 600 && scrollOffset > 0; step++) {
-        await drag(120);
-      }
-    } finally {
-      FlutterError.onError = originalOnError;
-      ErrorWidget.builder = originalErrorBuilder;
+    // 100번째와 50번째 카드를 다시 지나 맨 위까지 올라간다.
+    for (var step = 0; step < 600 && scrollOffset > 0; step++) {
+      await drag(120);
     }
 
     expect(seenCards, hasLength(110));

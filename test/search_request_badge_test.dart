@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:healing_hi/quote_feed.dart';
 import 'package:healing_hi/request_quote_requester.dart';
 import 'package:healing_hi/resoner_image_helper.dart';
 import 'package:healing_hi/search_page.dart';
@@ -18,6 +19,8 @@ void main() {
   const nickname = '사랑스러운여행자1234';
 
   var requesterStatus = 200;
+
+  setUp(QuoteFeed.clear);
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
