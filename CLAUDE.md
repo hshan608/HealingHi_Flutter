@@ -75,6 +75,7 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `app_popup.dart` | Figma 400×241 공용 안내 팝업(`AppNoticePopup`, `showAppNoticePopup`). 신청 완료·리뷰 확인·신청 승인 알림에 사용 |
 | `ad_helper.dart`, `nickname_generator.dart` | AdMob 유닛 ID, 결정적 닉네임 생성 |
 | `background_return.dart` | `BackgroundReturn` — 다른 앱에서 돌아왔는지 판정(복귀 전면 광고 조건). 사진 선택처럼 앱이 직접 여는 외부 화면은 `ignoreDuring()`으로 감싸 제외한다 |
+| `return_ad_limit.dart` | `ReturnAdLimit` — 복귀 전면 광고를 1시간에 한 번으로 제한. 마지막 표시 시각을 SharedPreferences에 저장한다 |
 | `card_heart_icon.dart` | `CardHeartIcon` — 홈·검색 카드 하트 아이콘. `LikeButton`은 보관 시에만 효과를 그리므로 해제(활성→비활성) 애니메이션을 여기서 재생한다. `likeBuilder` 안에서 쓰고 `identity`에 명언 ID를 넘긴다 |
 | `rank_medal.dart` | `AnimatedRankMedal` — 공유 랭킹 1~3위 메달(`assets/{n}_rank.png`) 흔들림 애니메이션. `disableAnimations`면 정지 이미지. `RankSparkle` — 내 순위가 1~3위(공유 1회 이상)일 때 설정 탭 프로필 사진 중심에 겹치는 반짝이(`assets/{n}_rank_mist.gif` 위에 `{n}_rank_star.webp`, Figma `mist_{n}`·`star_{n}` GIF). star 원본 GIF의 검정 테두리를 반투명으로 바꾼 애니메이션 WebP라, 시안 GIF를 다시 받으면 같은 처리를 해야 한다. mist도 시안 GIF(250×220)가 확대 시 계단 현상으로 깨져, 같은 궤적·색·28프레임으로 1000×880에 다시 그린 GIF다. star도 같은 이유로 24프레임 그대로 750×660에 다시 그렸다(시안 파일로 덮어쓰면 다시 깨진다). `disableAnimations`면 그리지 않는다. 순위는 `get_share_leaderboard` RPC로만 알 수 있다 |
 | `image_mime.dart` | 업로드 이미지 확장자 → 표준 MIME 변환(`ImageMime`). Storage 업로드의 `contentType`은 반드시 이걸로 만든다 |
@@ -191,9 +192,11 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 
 전면 광고 인스턴스는 `_MainScreenState`가 **단독으로** 소유하고, 자식 화면에는 `onInterstitialRequested` 콜백만 내려준다. 화면 안에서 `InterstitialAd`를 새로 만들면 중복 표시와 누수가 생긴다.
 
-트리거: 탭 전환 10회마다 · 홈에서 명언 30개 스크롤마다 · 다른 앱에서 복귀 시 · 명언 신청 완료 시. 배너는 홈 리스트 5개 카드마다 삽입된다.
+트리거: 탭 전환 10회마다 · 홈에서 명언 30개 스크롤마다 · 다른 앱에서 복귀 시(1시간에 한 번) · 명언 신청 완료 시. 배너는 홈 리스트 5개 카드마다 삽입된다.
 
 "다른 앱에서 복귀"는 `BackgroundReturn.didReturn()`이 판정한다. 전면 광고 자체가 만드는 변화(`_isInterstitialShowing`)와 사진 선택·자르기 화면(`ignoreDuring()`)은 제외한다. Flutter는 돌아올 때도 `hidden`을 거치므로 `paused`로만 판정해야 한다.
+
+복귀 광고는 `ReturnAdLimit`이 1시간에 한 번으로 제한한다. 기준은 복귀 광고가 **실제로 표시된 시각**(`onAdShowedFullScreenContent`)이고, SharedPreferences `last_return_ad_shown_at`에 저장해 앱을 종료했다 켜도 이어진다. 탭 전환·스크롤·명언 신청 광고는 이 제한을 받지 않고 기준 시각도 바꾸지 않는다.
 
 광고 유닛 ID는 `.env`에서 오지만 **Android 앱 ID는 `android/app/src/main/AndroidManifest.xml`에 하드코딩**되어 있다.
 

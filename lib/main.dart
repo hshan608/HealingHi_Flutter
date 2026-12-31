@@ -17,6 +17,7 @@ import 'installation_identity.dart';
 import 'typographic_quotes.dart';
 import 'notification_service.dart';
 import 'responsive.dart';
+import 'return_ad_limit.dart';
 
 // Supabase 클라이언트 전역 변수
 final supabase = Supabase.instance.client;
@@ -195,7 +196,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   bool _isInterstitialLoading = false;
   bool _isInterstitialShowing = false;
   bool _hasPendingInterstitialRequest = false;
+  bool _isPendingReturnAd = false; // 대기 중인 요청에 복귀 광고가 포함되는지
+  bool _isShowingReturnAd = false; // 표시 중인 광고가 복귀 광고인지
   final _backgroundReturn = BackgroundReturn();
+  final _returnAdLimit = ReturnAdLimit();
   late final TutorialProgressStore _tutorialStore;
   Map<String, bool> _tutorialProgress = <String, bool>{};
   bool _tutorialStateLoaded = false;
@@ -207,6 +211,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _tutorialStore = TutorialProgressStore(supabase);
     _loadTutorialProgress();
+    _returnAdLimit.load();
     _loadInterstitialAd();
   }
 
@@ -221,10 +226,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
 
-    if (_backgroundReturn.didReturn(
+    final didReturn = _backgroundReturn.didReturn(
       state,
       isAdShowing: _isInterstitialShowing,
-    )) {
+    );
+    if (didReturn && _returnAdLimit.canShow(DateTime.now())) {
+      _isPendingReturnAd = true;
       _requestInterstitial();
     }
   }
@@ -244,6 +251,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             return;
           }
           ad.fullScreenContentCallback = FullScreenContentCallback(
+            onAdShowedFullScreenContent: (_) {
+              if (_isShowingReturnAd) {
+                _returnAdLimit.recordShown(DateTime.now());
+              }
+            },
             onAdDismissedFullScreenContent: (ad) {
               ad.dispose();
               _isInterstitialShowing = false;
@@ -287,6 +299,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
 
     _hasPendingInterstitialRequest = false;
+    _isShowingReturnAd = _isPendingReturnAd;
+    _isPendingReturnAd = false;
     _isInterstitialShowing = true;
     _interstitialAd = null;
     ad.show();
