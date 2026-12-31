@@ -316,13 +316,15 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   // 메뉴 탭과 스와이프 모두 이동이 끝난 뒤 여기로 온다. 같은 탭 재탭과 끌다가 되돌아온 경우는
   // 오지 않으므로 전환 횟수에서 빠지고, 끄는 도중에 광고나 튜토리얼이 뜨지도 않는다.
-  void _onTabSettled(int index) {
-    _navSwitchCount++;
+  void _onTabSettled(int index, {required bool byBack}) {
     setState(() {
       _settledIndex = index;
       _tutorialStepIndex = 0;
     });
 
+    // 뒤로 가기는 앱을 닫으려는 동작일 수 있어 전면 광고 횟수에 넣지 않는다.
+    if (byBack) return;
+    _navSwitchCount++;
     if (_navSwitchCount % _navSwitchFrequency == 0) {
       _requestInterstitial();
     }

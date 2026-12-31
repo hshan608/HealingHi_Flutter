@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healing_hi/tab_pager.dart';
 
@@ -6,6 +7,7 @@ void main() {
   late PageController controller;
   late List<int> changed;
   late List<int> settled;
+  late List<int> settledByBack;
   late List<String> created;
   late List<String> disposed;
 
@@ -13,6 +15,7 @@ void main() {
     controller = PageController();
     changed = [];
     settled = [];
+    settledByBack = [];
     created = [];
     disposed = [];
   });
@@ -37,7 +40,8 @@ void main() {
           body: TabPager(
             controller: controller,
             onTabChanged: changed.add,
-            onTabSettled: settled.add,
+            onTabSettled: (index, {required byBack}) =>
+                (byBack ? settledByBack : settled).add(index),
             children: [
               screen(
                 '홈',
@@ -163,6 +167,77 @@ void main() {
     expect(settled, [1, 2]);
     expect(tester.testTextInput.isVisible, isFalse);
     expect(disposed, ['홈', '검색']);
+  });
+
+  group('뒤로 가기', () {
+    late int exitCount;
+
+    // 실제 기기의 뒤로 가기와 같은 경로다. 처리할 화면이 없으면 앱을 닫는다.
+    Future<void> pressBack(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    void recordExit(WidgetTester tester) {
+      exitCount = 0;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemNavigator.pop') exitCount++;
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+    }
+
+    testWidgets('다른 메뉴에서는 첫 화면으로 가고 첫 화면에서만 앱을 닫는다', (tester) async {
+      recordExit(tester);
+      await pumpPager(tester);
+
+      for (final index in [1, 2, 3]) {
+        controller.jumpToPage(index);
+        await tester.pumpAndSettle();
+        await pressBack(tester);
+        expect(controller.page, 0);
+        expect(exitCount, 0);
+      }
+      expect(settled, [1, 2, 3]);
+      expect(settledByBack, [0, 0, 0]); // 뒤로 가기로 온 것은 따로 알린다
+
+      await pressBack(tester);
+      expect(exitCount, 1);
+    });
+
+    testWidgets('뒤로 가기 다음의 메뉴 이동은 뒤로 가기로 알리지 않는다', (tester) async {
+      recordExit(tester);
+      await pumpPager(tester);
+      controller.jumpToPage(2);
+      await tester.pumpAndSettle();
+      await pressBack(tester);
+
+      await tester.fling(find.byType(PageView), const Offset(-200, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(settled, [2, 1]);
+      expect(settledByBack, [0]);
+    });
+
+    testWidgets('팝업이 떠 있으면 팝업만 닫고 메뉴는 그대로 둔다', (tester) async {
+      recordExit(tester);
+      await pumpPager(tester);
+      controller.jumpToPage(2);
+      await tester.pumpAndSettle();
+
+      showDialog<void>(
+        context: tester.element(find.byType(PageView)),
+        builder: (_) => const AlertDialog(title: Text('팝업')),
+      );
+      await tester.pumpAndSettle();
+      await pressBack(tester);
+      expect(find.text('팝업'), findsNothing);
+      expect(controller.page, 2);
+      expect(settledByBack, isEmpty);
+      expect(exitCount, 0);
+    });
   });
 }
 
