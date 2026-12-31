@@ -51,8 +51,9 @@ void main() {
     final originalOnError = FlutterError.onError;
     final originalErrorBuilder = ErrorWidget.builder;
     FlutterError.onError = (details) {
-      if (details.exception is! UnsupportedError)
+      if (details.exception is! UnsupportedError) {
         originalOnError?.call(details);
+      }
     };
     ErrorWidget.builder = (_) => const SizedBox.shrink();
 
