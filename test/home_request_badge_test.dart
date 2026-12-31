@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:healing_hi/home_page.dart';
 import 'package:healing_hi/quote_feed.dart';
+import 'package:healing_hi/quote_list_page.dart';
 import 'package:healing_hi/resoner_image_helper.dart';
 import 'package:healing_hi/saved_quotes.dart';
 // ignore: depend_on_referenced_packages
@@ -76,7 +76,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(home: HomeScreen(onInterstitialRequested: () {})),
+      MaterialApp(
+        home: QuoteListScreen(onBack: () {}, onInterstitialRequested: () {}),
+      ),
     );
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));

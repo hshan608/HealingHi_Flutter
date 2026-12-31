@@ -44,6 +44,27 @@ void main() {
     expect(skipCount, 1);
   });
 
+  testWidgets('홈 튜토리얼은 네 단계이고 마지막은 키워드 안내다', (tester) async {
+    for (final (stepIndex, button) in [(2, '다음'), (3, '확인')]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Stack(
+            children: [
+              TutorialOverlay(
+                section: TutorialSection.home,
+                stepIndex: stepIndex,
+                onNext: () {},
+                onSkip: () {},
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(find.text(button), findsOneWidget);
+    }
+    expect(find.text('마음에 닿는 키워드를 골라보세요.'), findsOneWidget);
+  });
+
   testWidgets('마지막 단계는 확인 버튼을 표시한다', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

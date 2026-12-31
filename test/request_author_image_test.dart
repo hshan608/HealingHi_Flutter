@@ -3,11 +3,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:healing_hi/home_page.dart';
 import 'package:healing_hi/installation_identity.dart';
 import 'package:healing_hi/like_page.dart';
 import 'package:healing_hi/quote_share.dart';
 import 'package:healing_hi/quote_feed.dart';
+import 'package:healing_hi/quote_list_page.dart';
 import 'package:healing_hi/resoner_image_helper.dart';
 import 'package:healing_hi/saved_quotes.dart';
 import 'package:healing_hi/search_page.dart';
@@ -113,8 +113,11 @@ void main() {
         (widget.image as AssetImage).assetName == gandhiAsset,
   );
 
-  testWidgets('명언 화면', (tester) async {
-    await open(tester, HomeScreen(onInterstitialRequested: () {}));
+  testWidgets('명언 목록', (tester) async {
+    await open(
+      tester,
+      QuoteListScreen(onBack: () {}, onInterstitialRequested: () {}),
+    );
     expect(find.text('간디 신청 문장'), findsOneWidget);
     expect(gandhi, findsNWidgets(2));
     expect(photo(knownAuthorPhoto), findsNothing);

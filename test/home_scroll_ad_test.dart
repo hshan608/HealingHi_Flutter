@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:healing_hi/home_page.dart';
+import 'package:healing_hi/quote_list_page.dart';
 import 'package:healing_hi/resoner_image_helper.dart';
 // ignore: depend_on_referenced_packages
 import 'package:http/http.dart' as http;
@@ -41,7 +41,7 @@ void main() {
     );
   });
 
-  testWidgets('홈 전면 광고는 아래로 명언 50개를 스크롤할 때마다만 요청한다', (tester) async {
+  testWidgets('명언 목록의 전면 광고는 아래로 명언 50개를 스크롤할 때마다만 요청한다', (tester) async {
     tester.view.physicalSize = const Size(440, 956);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -71,7 +71,10 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: HomeScreen(onInterstitialRequested: () => requestCount++),
+        home: QuoteListScreen(
+          onBack: () {},
+          onInterstitialRequested: () => requestCount++,
+        ),
       ),
     );
     await tester.pump(const Duration(seconds: 1));

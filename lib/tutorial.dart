@@ -7,7 +7,7 @@ import 'installation_identity.dart';
 import 'nickname_generator.dart';
 
 enum TutorialSection {
-  home('home_v1'),
+  home('home_v2'),
   search('search_v1'),
   bookmarks('bookmarks_v1'),
   profile('profile_v2');
@@ -23,6 +23,8 @@ class TutorialTargets {
   static final homeCard = GlobalKey(debugLabel: 'tutorial_home_card');
   static final homeLike = GlobalKey(debugLabel: 'tutorial_home_like');
   static final homeShare = GlobalKey(debugLabel: 'tutorial_home_share');
+  // 키워드 버블 지도와 "모든 명언 둘러보기" 버튼
+  static final homeKeywords = GlobalKey(debugLabel: 'tutorial_home_keywords');
   static final searchTabs = GlobalKey(debugLabel: 'tutorial_search_tabs');
   static final searchField = GlobalKey(debugLabel: 'tutorial_search_field');
   // 보관함 탭 전체. 탭 강조 영역이 탭 밖(본문 쪽·홈 인디케이터 쪽)으로 번지지 않도록 경계로 쓴다.
@@ -236,20 +238,14 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
     }
 
     if (combined == null) return null;
-    final adjusted = Rect.fromLTRB(
-      combined.left,
-      combined.top,
-      combined.right,
-      combined.bottom - step.targetBottomInset,
-    );
     final fixedSize = step.fixedTargetSize;
     var padded = fixedSize != null
         ? Rect.fromCenter(
-            center: adjusted.center,
+            center: combined.center,
             width: fixedSize.width,
             height: fixedSize.height,
           )
-        : adjusted.inflate(step.targetPadding);
+        : combined.inflate(step.targetPadding);
     // 경계 위젯이 지정된 단계는 패딩까지 포함한 강조 영역을 그 위젯 사각형 안으로 제한한다.
     final bounds = _measureBounds(step.boundsKey, overlayBox);
     if (bounds != null) {
@@ -505,7 +501,6 @@ class _TutorialStep {
     required this.fallbackTarget,
     required this.calloutTop,
     this.targetPadding = 0,
-    this.targetBottomInset = 0,
     this.fixedTargetSize,
     this.boundsKey,
     this.boundsInsets = EdgeInsets.zero,
@@ -518,7 +513,6 @@ class _TutorialStep {
   final Rect Function(Size size, double safeTop) fallbackTarget;
   final double Function(Size size, double safeTop, Rect target) calloutTop;
   final double targetPadding;
-  final double targetBottomInset;
 
   /// 강조 영역을 측정 사각형의 중심 기준 이 크기로 고정한다. 지정하면 [targetPadding]은
   /// 쓰지 않는다. 위젯 자체 크기가 달라도(홈 하트 `LikeButton`은 빈 카운트 영역 때문에
@@ -565,14 +559,17 @@ _TutorialStep _cardActionStep({
 List<_TutorialStep> _stepsFor(TutorialSection section) {
   switch (section) {
     case TutorialSection.home:
+      // 홈 레이아웃(home_page.dart): SafeArea 최소 상단 61 → 헤더 43 → 간격 22
+      // → 제목 29 → 간격 13 → 인기 명언 카드 211.
+      double featuredTop(double safeTop) =>
+          (safeTop > 61 ? safeTop : 61) + 43 + 22 + 29 + 13;
       return <_TutorialStep>[
         _TutorialStep(
           title: '당신의 하루에 머무는 한마디',
-          description: '다양한 주제의 명언을 편안하게 만나보세요.',
+          description: '많은 분들이 마음에 담은 명언을 먼저 만나보세요.',
           targetKeys: <GlobalKey>[TutorialTargets.homeCard],
           fallbackTarget: (size, safeTop) =>
-              Rect.fromLTWH(24, safeTop + 50, size.width - 48, 220),
-          targetBottomInset: 16,
+              Rect.fromLTWH(24, featuredTop(safeTop), size.width - 48, 211),
           calloutTop: (size, safeTop, target) =>
               _fitCalloutTop(target.bottom + 16, size, safeTop),
         ),
@@ -581,14 +578,31 @@ List<_TutorialStep> _stepsFor(TutorialSection section) {
           description: '하트를 누르면 언제든 다시 꺼내 볼 수 있어요.',
           targetKey: TutorialTargets.homeLike,
           fallbackTopLeft: (size, safeTop) =>
-              Offset(size.width - 152, safeTop + 218),
+              Offset(size.width - 128.5, featuredTop(safeTop) + 153.5),
         ),
         _cardActionStep(
           title: '좋은 명언을 함께 나눠요.',
           description: '공유 버튼을 눌러 소중한 사람에게 문장을 전해보세요.',
           targetKey: TutorialTargets.homeShare,
           fallbackTopLeft: (size, safeTop) =>
-              Offset(size.width - 88, safeTop + 218),
+              Offset(size.width - 80, featuredTop(safeTop) + 153.5),
+        ),
+        _TutorialStep(
+          title: '마음에 닿는 키워드를 골라보세요.',
+          description: '키워드별로 보거나 모든 명언을 둘러볼 수 있어요.',
+          targetKeys: <GlobalKey>[TutorialTargets.homeKeywords],
+          fallbackTarget: (size, safeTop) => Rect.fromLTWH(
+            24,
+            featuredTop(safeTop) + 211 + 28 + 29 + 12,
+            size.width - 48,
+            380,
+          ),
+          targetPadding: 4,
+          // 인기 명언이 길면 버튼이 하단 메뉴 밑으로 잘리므로 끝까지 보이게 스크롤한다.
+          scrollIntoViewKey: TutorialTargets.homeKeywords,
+          // 강조 영역이 화면 아래쪽을 채우므로 안내는 위쪽에 띄운다.
+          calloutTop: (size, safeTop, target) =>
+              _fitCalloutTop(target.top - 190, size, safeTop),
         ),
       ];
     case TutorialSection.search:
@@ -599,7 +613,7 @@ List<_TutorialStep> _stepsFor(TutorialSection section) {
       return <_TutorialStep>[
         _TutorialStep(
           title: '원하는 명언을 찾아보세요.',
-          description: '저자 이름, 명언 내용, 주제 중 원하는 기준으로 검색할 수 있어요.',
+          description: '저자 이름과 명언 내용 중 원하는 기준으로 검색할 수 있어요.',
           targetKeys: <GlobalKey>[TutorialTargets.searchTabs],
           fallbackTarget: (size, safeTop) =>
               Rect.fromLTWH(0, searchBarTop(safeTop) + 63 + 29, size.width, 50),
@@ -608,7 +622,7 @@ List<_TutorialStep> _stepsFor(TutorialSection section) {
         ),
         _TutorialStep(
           title: '원하는 기준으로 검색해 보세요.',
-          description: '저자·본문·주제를 선택하고 찾고 싶은 내용을 입력해 주세요.',
+          description: '저자나 본문을 선택하고 찾고 싶은 내용을 입력해 주세요.',
           // 입력 바(아이콘 포함 흰 박스) 전체를 강조한다.
           targetKeys: <GlobalKey>[TutorialTargets.searchField],
           fallbackTarget: (size, safeTop) =>

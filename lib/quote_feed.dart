@@ -1,10 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'quote_popularity.dart';
 import 'request_quote_images.dart';
 import 'request_quote_requester.dart';
 
-/// 홈과 검색이 함께 쓰는 명언 전체 목록과 신청 명언의 부가 정보.
+/// 홈과 명언 목록, 검색이 함께 쓰는 명언 전체 목록과 부가 정보(신청 명언, 좋아요 집계).
 ///
 /// 하단 메뉴를 옮길 때마다 화면이 새로 만들어지므로, 받은 목록을 메모리에 두고 다시 쓴다.
 /// 당겨서 새로고침하거나 [maxAge]가 지나면 서버에서 다시 받는다.
@@ -14,6 +15,7 @@ class QuoteFeed {
     required this.requestImages,
     required this.ownRequestIds,
     required this.requesterNicknames,
+    required this.popularity,
   });
 
   /// 최신 등록순 명언. 신청 명언에는 기존 저자 정보가 채워져 있다.
@@ -25,10 +27,27 @@ class QuoteFeed {
   final Set<String>? ownRequestIds;
   final Map<String, String>? requesterNicknames;
 
+  /// 전체 사용자의 좋아요 집계. 조회에 실패하면 `null`이다.
+  final QuotePopularity? popularity;
+
   bool get _isComplete =>
       requestImages != null &&
       ownRequestIds != null &&
-      requesterNicknames != null;
+      requesterNicknames != null &&
+      popularity != null;
+
+  /// 이번에 조회하지 못한 부가 정보를 [previous]의 값으로 채운다. 새로고침 중 일부가
+  /// 실패해도 화면에 있던 배지와 사진이 사라지지 않는다.
+  QuoteFeed fillMissingFrom(QuoteFeed? previous) {
+    if (_isComplete || previous == null) return this;
+    return QuoteFeed._(
+      quotes: quotes,
+      requestImages: requestImages ?? previous.requestImages,
+      ownRequestIds: ownRequestIds ?? previous.ownRequestIds,
+      requesterNicknames: requesterNicknames ?? previous.requesterNicknames,
+      popularity: popularity ?? previous.popularity,
+    );
+  }
 
   static const Duration maxAge = Duration(minutes: 30);
 
@@ -85,6 +104,7 @@ class QuoteFeed {
   static Future<QuoteFeed> _fetch() async {
     final ownRequestIds = RequestQuoteRequester.loadOwnIds();
     final requesterNicknames = RequestQuoteRequester.loadNicknames();
+    final popularity = QuotePopularity.load();
     final rows = await Supabase.instance.client
         .from('quotes')
         .select()
@@ -100,6 +120,7 @@ class QuoteFeed {
       requestImages: await RequestQuoteImages.load(quotes),
       ownRequestIds: await ownRequestIds,
       requesterNicknames: await requesterNicknames,
+      popularity: await popularity,
     );
   }
 }

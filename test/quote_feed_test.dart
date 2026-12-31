@@ -20,6 +20,7 @@ void main() {
   late int quoteCount; // 서버에 등록된 명언 수
   late int quoteStatus;
   late int nicknameStatus;
+  late int popularityStatus;
   Completer<void>? quoteGate; // 응답을 늦춰 요청이 겹치는 상황을 만든다
 
   setUpAll(() async {
@@ -48,6 +49,12 @@ void main() {
           await quoteGate?.future;
         } else if (endpoint == 'get_quote_requesters') {
           status = nicknameStatus;
+        } else if (endpoint == 'get_quote_popularity') {
+          status = popularityStatus;
+          body = {
+            'popular_quote_id': '1',
+            'tag_likes': {'인생': 3},
+          };
         }
         return http.Response(
           jsonEncode(status == 200 ? body : {'message': 'error'}),
@@ -64,6 +71,7 @@ void main() {
     quoteCount = 3;
     quoteStatus = 200;
     nicknameStatus = 200;
+    popularityStatus = 200;
     quoteGate = null;
     QuoteFeed.clear();
     SavedQuotes.reset();
@@ -127,6 +135,19 @@ void main() {
     expect(quoteRequests, 2);
   });
 
+  test('좋아요 집계에 실패해도 명언은 표시하고, 이전 집계로 채운다', () async {
+    final first = await QuoteFeed.load();
+    expect(first.popularity!.popularQuoteId, '1');
+    expect(first.popularity!.tagLikes, {'인생': 3});
+
+    popularityStatus = 500;
+    final second = await QuoteFeed.load(refresh: true);
+    expect(second.quotes, hasLength(3));
+    expect(second.popularity, isNull);
+    expect(second.fillMissingFrom(null).popularity, isNull);
+    expect(second.fillMissingFrom(first).popularity, same(first.popularity));
+  });
+
   testWidgets('응답이 없으면 15초 뒤 실패로 처리하고 다음에 다시 받는다', (tester) async {
     quoteGate = Completer();
     Object? error;
@@ -172,8 +193,11 @@ void main() {
     expect(find.text('명언 1'), findsOneWidget);
     expect(quoteRequests, 1);
 
-    await tester.fling(find.byType(ListView), const Offset(0, 400), 1000);
-    await tester.pumpAndSettle();
+    // 키워드 버블이 계속 움직이므로 pumpAndSettle은 끝나지 않는다.
+    await tester.fling(find.text('이번 주 인기 명언'), const Offset(0, 400), 1000);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
     expect(quoteRequests, 2);
   });
 }

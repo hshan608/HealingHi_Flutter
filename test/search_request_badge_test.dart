@@ -145,16 +145,22 @@ void main() {
     }
   });
 
-  for (final (tab, item) in [('저자', '테스트 저자'), ('주제', '테스트 주제')]) {
-    testWidgets('$tab 검색 팝업 카드에 신청 배지를 표시한다', (tester) async {
-      requesterStatus = 200;
-      await search(tester, tab: tab, query: '테스트');
-      await tester.tap(find.text(item));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      expectBadges(tester);
-    });
-  }
+  testWidgets('저자 검색 팝업 카드에 신청 배지를 표시한다', (tester) async {
+    requesterStatus = 200;
+    await search(tester, tab: '저자', query: '테스트');
+    await tester.tap(find.text('테스트 저자'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expectBadges(tester);
+  });
+
+  testWidgets('검색 기준은 저자와 본문 두 가지다', (tester) async {
+    await search(tester, tab: '본문', query: '');
+    expect(find.text('저자'), findsOneWidget);
+    expect(find.text('본문'), findsOneWidget);
+    expect(find.text('주제'), findsNothing);
+    expect(find.text('저자, 본문, 어느 것을 찾고 싶으세요?'), findsOneWidget);
+  });
 
   testWidgets('닉네임 조회가 실패해도 검색 결과는 그대로 표시한다', (tester) async {
     requesterStatus = 500;

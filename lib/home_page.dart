@@ -1,42 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
-import 'dart:math';
-import 'ad_helper.dart';
-import 'installation_identity.dart';
+
+import 'keyword_bubbles.dart';
+import 'published_request_notice.dart';
+import 'quote_card.dart';
 import 'quote_feed.dart';
-import 'quote_share.dart';
-import 'request_quote_requester.dart';
-import 'responsive.dart';
+import 'quote_keywords.dart';
+import 'quote_list_page.dart';
 import 'resoner_image_helper.dart';
-import 'typographic_quotes.dart';
-import 'tutorial.dart';
-import 'app_popup.dart';
-import 'card_actions.dart';
 import 'saved_quotes.dart';
+import 'tutorial.dart';
 
-// Supabase 클라이언트 전역 변수
-final supabase = Supabase.instance.client;
-
-/// [pinnedIds]에 해당하는 명언을 맨 앞으로 옮긴다. 나머지 순서는 그대로 유지한다.
-@visibleForTesting
-List<Map<String, dynamic>> pinQuotesToTop(
-  List<Map<String, dynamic>> quotes,
-  Set<String> pinnedIds,
-) {
-  bool isPinned(Map<String, dynamic> quote) =>
-      pinnedIds.contains(quote['id']?.toString());
-  return [
-    ...quotes.where(isPinned),
-    ...quotes.where((quote) => !isPinned(quote)),
-  ];
-}
-
-// 메인 화면
+/// 명언 탭. 인기 명언과 키워드 버블을 보여주고(Figma Home), 누르면 명언 목록을 연다.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -46,31 +21,27 @@ class HomeScreen extends StatefulWidget {
 
   final VoidCallback onInterstitialRequested;
 
-  // 홈 튜토리얼이 표시되는 동안 강조 대상(0번 카드)이 화면에 있도록 목록을 맨 위로 둔다.
+  // 홈 튜토리얼이 표시되는 동안 강조 대상이 화면에 있도록 목록을 닫고 맨 위로 둔다.
   final bool isTutorialActive;
+
+  @visibleForTesting
+  static DateTime Function() now = DateTime.now;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final ScrollController _quoteScrollController = ScrollController();
-  List<Map<String, dynamic>> _quotes = [];
+  final ScrollController _scrollController = ScrollController();
+  QuoteFeed? _feed;
   bool _isLoading = true;
-  Map<String, String> _requestQuoteImages = {}; // 'req_42' -> image_url
-  Set<String> _ownRequestQuoteIds = {};
-  Map<String, String> _requesterNicknames = {}; // 'req_42' -> 신청자 닉네임
-
-  // 게시 안내 팝업을 이미 보여준 내 신청 명언 ID 목록(SharedPreferences 키)
-  static const _seenOwnRequestQuoteIdsKey = 'seen_own_request_quote_ids';
-
-  final Set<int> _shownInterstitialIndexes = {}; // 전면 광고를 이미 요청한 quote 인덱스
+  bool _isListOpen = false;
+  String? _openedTag; // 목록을 열 때 고른 키워드. null이면 전체
 
   @override
   void initState() {
     super.initState();
-    ResonerImageHelper.load();
-    _loadQuotes();
+    _loadFeed();
     SavedQuotes.instance.preload();
   }
 
@@ -78,187 +49,107 @@ class _HomeScreenState extends State<HomeScreen> {
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isTutorialActive && !oldWidget.isTutorialActive) {
-      _scrollQuotesToTop();
+      _isListOpen = false;
+      _scrollToTop();
     }
   }
 
   @override
   void dispose() {
-    _quoteScrollController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
-  // 튜토리얼 강조 키는 0번 카드에만 붙는다. 튜토리얼 진행 상태를 불러오는 동안 목록을
-  // 내렸다면 0번 카드가 해제되어 강조 영역이 버튼이 아닌 기본 좌표에 그려지므로,
-  // 튜토리얼이 뜰 때 맨 위로 되돌린다. 빌드 중 스크롤을 피하려고 다음 프레임에 실행한다.
-  void _scrollQuotesToTop() {
+  // 튜토리얼 진행 상태를 불러오는 동안 화면을 내렸으면 강조 대상이 밖에 있으므로, 튜토리얼이
+  // 뜰 때 맨 위로 되돌린다. 빌드 중 스크롤을 피하려고 다음 프레임에 실행한다.
+  void _scrollToTop() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_quoteScrollController.hasClients) return;
-      final position = _quoteScrollController.position;
-      if (position.pixels != position.minScrollExtent) {
-        _quoteScrollController.jumpTo(position.minScrollExtent);
-      }
+      if (mounted && _scrollController.hasClients) _scrollController.jumpTo(0);
     });
   }
 
-  // 전면 광고 표시 (quoteIndex 기준 중복 방지)
-  void _showInterstitialAd(int quoteIndex) {
-    if (!_shownInterstitialIndexes.add(quoteIndex)) return;
-
-    // 광고가 표시되는 시점에 진행 중인 빠른 관성 스크롤을 즉시 멈춘다.
-    if (_quoteScrollController.hasClients) {
-      _quoteScrollController.jumpTo(_quoteScrollController.offset);
-    }
-
-    widget.onInterstitialRequested();
-  }
-
-  // 명언 데이터 가져오기 (랜덤 순서). [refresh]면 저장된 목록 대신 서버에서 다시 받는다.
-  Future<void> _loadQuotes({bool refresh = false}) async {
+  // [refresh]면 저장된 목록 대신 서버에서 다시 받는다.
+  Future<void> _loadFeed({bool refresh = false}) async {
     await ResonerImageHelper.load();
     try {
       final feed = await QuoteFeed.load(refresh: refresh);
-      final list = [...feed.quotes]..shuffle(Random());
-
-      // 승인된 신청 명언은 quotes 테이블에 req_<id> 형식으로 저장된다.
-      final ownRequestQuoteIds = feed.ownRequestIds ?? _ownRequestQuoteIds;
-
-      // 신청 명언 이미지는 부가 정보라, 조회에 실패해도 목록은 그대로 표시한다.
-      _requestQuoteImages = feed.requestImages ?? _requestQuoteImages;
-      _requesterNicknames = feed.requesterNicknames ?? _requesterNicknames;
-
-      // 새로 승인된 내 신청 명언은 처음 확인하는 이번 목록에서만 맨 위에 둔다.
-      // 안내 팝업을 닫으면 확인한 것으로 저장되어 다음 로드부터는 무작위 순서에 섞인다.
-      final newlyPublishedIds = await _findNewlyPublishedRequests(
-        ownRequestQuoteIds,
-        list,
-      );
-
       if (!mounted) return;
       setState(() {
-        _quotes = pinQuotesToTop(list, newlyPublishedIds);
-        _ownRequestQuoteIds = ownRequestQuoteIds;
+        _feed = feed.fillMissingFrom(_feed);
         _isLoading = false;
       });
-      if (newlyPublishedIds.isNotEmpty) {
-        _scrollQuotesToTop();
-        _notifyNewlyPublishedRequests(newlyPublishedIds);
-      }
+
+      final newlyPublishedIds = await PublishedRequestNotice.findNew(feed);
+      if (!mounted || newlyPublishedIds.isEmpty) return;
+      await PublishedRequestNotice.show(context, newlyPublishedIds);
     } catch (error) {
+      debugPrint('홈 명언 조회 실패: $error');
       if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-      });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('데이터를 불러오는데 실패했습니다: $error')));
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('명언을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.')),
+      );
     }
   }
 
-  // 게시(승인)된 내 신청 명언 중 아직 안내하지 않은 ID를 찾는다.
-  // 저장값이 없는 첫 실행에는 현재 게시 ID만 저장하고 빈 집합을 돌려준다(기존 사용자 오탐 방지).
-  Future<Set<String>> _findNewlyPublishedRequests(
-    Set<String> ownRequestQuoteIds,
-    List<Map<String, dynamic>> quotes,
-  ) async {
-    // 대기 중인 신청은 quotes에 없으므로, 실제 게시된 req_ ID만 대상으로 한다.
-    final publishedIds = <String>{};
-    for (final quote in quotes) {
-      final quoteId = quote['id']?.toString();
-      if (quoteId != null && ownRequestQuoteIds.contains(quoteId)) {
-        publishedIds.add(quoteId);
+  void _openList({String? tag}) {
+    setState(() {
+      _openedTag = tag;
+      _isListOpen = true;
+    });
+  }
+
+  void _closeList() {
+    setState(() => _isListOpen = false);
+    // 목록에서 새로고침했다면 그 결과를 홈에도 반영한다.
+    _loadFeed();
+  }
+
+  /// 인기 명언. 좋아요가 없거나 집계를 받지 못했으면 날짜마다 바뀌는 명언을 고른다.
+  ({Map<String, dynamic> quote, bool isPopular})? _pickFeatured(
+    QuoteFeed feed,
+  ) {
+    if (feed.quotes.isEmpty) return null;
+    final popularId = feed.popularity?.popularQuoteId;
+    for (final quote in feed.quotes) {
+      if (popularId != null && quote['id']?.toString() == popularId) {
+        return (quote: quote, isPopular: true);
       }
     }
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final seen = prefs.getStringList(_seenOwnRequestQuoteIdsKey);
-      if (seen == null) {
-        await prefs.setStringList(
-          _seenOwnRequestQuoteIdsKey,
-          publishedIds.toList(),
-        );
-        return {};
-      }
-      return publishedIds.difference(seen.toSet());
-    } catch (error) {
-      debugPrint('새로 게시된 신청 명언 확인 실패: $error');
-      return {};
-    }
-  }
-
-  // Figma Apply Update: 내 신청 명언이 새로 게시(승인)된 것을 처음 확인하면 1회 안내한다.
-  Future<void> _notifyNewlyPublishedRequests(
-    Set<String> newlyPublishedIds,
-  ) async {
-    try {
-      await showAppNoticePopup(
-        context,
-        icon: SvgPicture.asset(
-          'assets/icon/quote_published.svg',
-          width: 30,
-          height: 30,
-          fit: BoxFit.contain,
-          excludeFromSemantics: true,
-        ),
-        title: '신청한 명언이 추가 됐어요!',
-        message: '신청하신 명언이 힐링 하이에 소개되었어요.\n홈에서 “내가 신청한 명언” 배지로 확인해 보세요.',
-        primaryLabel: '확인',
-      );
-      final prefs = await SharedPreferences.getInstance();
-      final seen = prefs.getStringList(_seenOwnRequestQuoteIdsKey) ?? [];
-      await prefs.setStringList(
-        _seenOwnRequestQuoteIdsKey,
-        {...seen, ...newlyPublishedIds}.toList(),
-      );
-    } catch (error) {
-      debugPrint('신청 명언 게시 안내 실패: $error');
-    }
-  }
-
-  String? _extractQuoteId(Map<String, dynamic> quote) {
-    final value = quote['id'] ?? quote['idx'];
-    if (value == null) return null;
-    return value.toString();
-  }
-
-  // 공유 카운트 증가
-  Future<void> _incrementShareCount() async {
-    try {
-      await supabase.rpc(
-        'increment_share_count',
-        params: {'p_device_id': InstallationIdentity.id},
-      );
-    } catch (e) {
-      print('공유 카운트 업데이트 실패: $e');
-    }
-  }
-
-  // 명언 카드를 이미지로 캡처해서 공유 (공용 로직은 quote_share.dart)
-  Future<void> _captureAndShareQuoteImage({
-    required String author,
-    required String content,
-    required String? quoteId,
-    required String? imageFile,
-    required String? resonerEng,
-  }) async {
-    if (!mounted) return;
-    final authorImage = QuoteShare.resolveAuthorImage(
-      requestImageUrl: quoteId == null ? null : _requestQuoteImages[quoteId],
-      imageFile: imageFile,
-      resonerEng: resonerEng,
-    );
-    await QuoteShare.shareAsImage(
-      context: context,
-      author: author,
-      content: content,
-      authorImage: authorImage,
-      onShared: _incrementShareCount,
-    );
+    final now = HomeScreen.now();
+    final day = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime.utc(2026)).inDays;
+    return (quote: feed.quotes[day % feed.quotes.length], isPopular: false);
   }
 
   @override
   Widget build(BuildContext context) {
+    // 목록이 열려 있을 때의 뒤로 가기는 앱을 닫지 않고 홈으로 돌아온다.
+    return PopScope<Object?>(
+      canPop: !_isListOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isListOpen) _closeList();
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 돌아왔을 때 스크롤 위치가 그대로이도록 홈은 숨기기만 한다.
+          Offstage(offstage: _isListOpen, child: _buildOverview()),
+          if (_isListOpen)
+            QuoteListScreen(
+              initialTag: _openedTag,
+              onBack: _closeList,
+              onInterstitialRequested: widget.onInterstitialRequested,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOverview() {
     return Scaffold(
       backgroundColor: const Color(0xFFDDE7DE),
       body: SafeArea(
@@ -268,10 +159,9 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             const SizedBox(
               height: 43,
-              width: double.infinity,
               child: Center(
                 child: Text(
-                  '오늘의 마음에 머무는 한마디를 만나보세요.',
+                  '오늘은 어떤 이야기가 필요하신가요?',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 16,
@@ -282,23 +172,17 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 27),
-                child: _isLoading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _quotes.isEmpty
-                    ? const Center(
-                        child: Text(
-                          '명언이 없습니다.\n데이터베이스를 확인해주세요.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 16),
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: () => _loadQuotes(refresh: true),
-                        child: _buildQuoteListWithAds(),
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : RefreshIndicator(
+                      onRefresh: () => _loadFeed(refresh: true),
+                      child: SingleChildScrollView(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
+                        child: _buildContent(),
                       ),
-              ),
+                    ),
             ),
           ],
         ),
@@ -306,338 +190,134 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildAuthorImage({
-    required String? quoteId,
-    required String? resolvedImagePath,
-  }) {
-    const fallback = Icon(Icons.person, size: 26, color: Color(0xFFBDBDBD));
-
-    final requestImageUrl = quoteId == null
-        ? null
-        : _requestQuoteImages[quoteId];
-
-    return ClipOval(
-      child: Container(
-        width: 50,
-        height: 50,
-        color: const Color(0xFFF0F0F0),
-        // 이미 사진이 있는 저자는 신청 때 올린 사진보다 기존 사진을 우선한다.
-        child: resolvedImagePath != null
-            ? Image.asset(
-                resolvedImagePath,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => fallback,
-              )
-            : requestImageUrl != null
-            ? Image.network(
-                requestImageUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => fallback,
-              )
-            : fallback,
-      ),
-    );
-  }
-
-  Widget _buildContentBox(
-    String title,
-    String content,
-    String? quoteId,
-    String? tag,
-    String? imageFile,
-    String? resonerEng,
-    bool isTutorialTarget,
-  ) {
-    final resolvedImagePath = ResonerImageHelper.resolve(imageFile, resonerEng);
-    final isOwnRequest =
-        quoteId != null && _ownRequestQuoteIds.contains(quoteId);
-    final requestBadge = RequestQuoteRequester.badge(
-      isOwn: isOwnRequest,
-      label: isOwnRequest
-          ? RequestQuoteRequester.ownLabel
-          : _requesterNicknames[quoteId],
-    );
-    return _AnimatedCardItem(
-      child: Container(
-        key: isTutorialTarget ? TutorialTargets.homeCard : null,
-        margin: const EdgeInsets.only(bottom: 18),
-        padding: EdgeInsets.fromLTRB(
-          isOwnRequest ? 12 : 16,
-          23,
-          isOwnRequest ? 12 : 16,
-          23 - CardActions.extraHeight,
+  Widget _buildContent() {
+    final feed = _feed;
+    final featured = feed == null ? null : _pickFeatured(feed);
+    if (feed == null || featured == null) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 200),
+        child: Center(
+          child: Text(
+            '명언을 불러오지 못했습니다.\n화면을 아래로 당겨 다시 시도해 주세요.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 16),
+          ),
         ),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(25),
-          border: isOwnRequest ? RequestQuoteRequester.ownCardBorder : null,
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildSectionTitle(
+          featured.isPopular ? '이번 주 인기 명언' : '오늘의 명언',
+          color: const Color(0xFF414141),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(height: 13),
+        QuoteCard(
+          key: TutorialTargets.homeCard,
+          quote: featured.quote,
+          feed: feed,
+          style: QuoteCardStyle.featured,
+          heartKey: TutorialTargets.homeLike,
+          shareKey: TutorialTargets.homeShare,
+        ),
+        const SizedBox(height: 28),
+        Row(
           children: [
-            // 두 번 탭하면 복사한다. 하트·공유 버튼까지 감싸면 버튼을 한 번 눌러도 두 번째
-            // 탭을 기다리느라 0.3초 늦게 반응하므로 저자와 본문에만 둔다.
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onDoubleTap: () async {
-                await Clipboard.setData(
-                  ClipboardData(
-                    text:
-                        '“$content” ─ $title\n'
-                        '당신의 하루에 머무는 한마디, 힐링하이\n'
-                        '(앱 링크)',
-                  ),
-                );
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('클립보드에 복사되었습니다!')),
-                  );
-                }
-              },
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 상단: 프로필 이미지 + 저자명
-                  Row(
-                    children: [
-                      _buildAuthorImage(
-                        quoteId: quoteId,
-                        resolvedImagePath: resolvedImagePath,
-                      ),
-                      const SizedBox(width: 15),
-                      // Figma: 이름 → 배지 아이콘 → 배지 텍스트 간격 모두 15
-                      ...RequestQuoteRequester.nameWithBadge(
-                        name: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.black,
-                          ),
-                        ),
-                        badge: requestBadge,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  // 명언 텍스트
-                  Text(
-                    content,
-                    textAlign: TextAlign.left,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w300,
-                      color: Color(0xFF414141),
-                      height: 25 / 18,
-                      letterSpacing: -0.36,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18 - CardActions.extraHeight),
-            // 하단: 태그 + 좋아요/공유 버튼
-            Row(
-              children: [
-                // 태그
-                if (tag != null && tag.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9),
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF5F5F5),
-                      borderRadius: BorderRadius.circular(18.5),
-                    ),
-                    child: Text(
-                      '# $tag',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        color: Color(0xFF9E9E9E),
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                const Spacer(),
-                CardActions(
-                  heart: SavedHeartButton(
-                    key: isTutorialTarget ? TutorialTargets.homeLike : null,
-                    quoteId: quoteId,
-                  ),
-                  shareKey: isTutorialTarget ? TutorialTargets.homeShare : null,
-                  shareTooltip: '이미지로 공유하기',
-                  onShare: () => _captureAndShareQuoteImage(
-                    author: title,
-                    content: content,
-                    quoteId: quoteId,
-                    imageFile: imageFile,
-                    resonerEng: resonerEng,
+            _buildSectionTitle('키워드별 명언', color: Colors.black),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  '키워드를 선택해 관련 명언을 살펴보세요.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 20 / 13,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF606060),
                   ),
                 ),
-              ],
+              ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  // 5개 카드마다 배너 광고, 50번째 명언마다 전면 광고를 삽입한 리스트
-  Widget _buildQuoteListWithAds() {
-    const int bannerFrequency = 5; // 명언 5개당 배너 광고 1회
-    const int interstitialFrequency = 50; // 명언 50개마다 전면 광고 1회
-    final int adCount = _quotes.length ~/ bannerFrequency;
-    final int totalItems = _quotes.length + adCount;
-
-    return ListView.builder(
-      controller: _quoteScrollController,
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      itemCount: totalItems,
-      itemBuilder: (context, listIndex) {
-        // 배너 광고 슬롯 여부
-        final bool isBannerAd = (listIndex + 1) % (bannerFrequency + 1) == 0;
-        if (isBannerAd) {
-          return const _BannerAdWidget();
-        }
-
-        final int quoteIndex = listIndex - (listIndex ~/ (bannerFrequency + 1));
-        if (quoteIndex >= _quotes.length) return const SizedBox.shrink();
-
-        // 50번째 명언마다 전면 광고 트리거 (49, 99, 149 ... 번째 인덱스)
-        // 목록을 아래로 내릴 때(reverse)만 표시하고, 위로 올릴 때는 표시하지 않는다.
-        final isScrollingDown =
-            _quoteScrollController.hasClients &&
-            _quoteScrollController.position.userScrollDirection ==
-                ScrollDirection.reverse;
-        if (isScrollingDown &&
-            (quoteIndex + 1) % interstitialFrequency == 0 &&
-            !_shownInterstitialIndexes.contains(quoteIndex)) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            _showInterstitialAd(quoteIndex);
-          });
-        }
-
-        final quote = _quotes[quoteIndex];
-        final quoteId = _extractQuoteId(quote);
-        return _buildContentBox(
-          '${quote['resoner_kr']}',
-          toTypographicQuotes(quote['text_kr']?.toString() ?? ''),
-          quoteId,
-          quote['tag_kr']?.toString(),
-          quote['imagefile']?.toString(),
-          quote['resoner_eng']?.toString(),
-          quoteIndex == 0,
-        );
-      },
-    );
-  }
-}
-
-class _AnimatedCardItem extends StatefulWidget {
-  final Widget child;
-  const _AnimatedCardItem({required this.child});
-
-  @override
-  State<_AnimatedCardItem> createState() => _AnimatedCardItemState();
-}
-
-class _AnimatedCardItemState extends State<_AnimatedCardItem>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _fadeAnimation;
-  late final Animation<Offset> _slideAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 400),
-      vsync: this,
-    );
-    _fadeAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOut,
-    );
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.15),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-    _controller.forward();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SlideTransition(
-      position: _slideAnimation,
-      child: FadeTransition(opacity: _fadeAnimation, child: widget.child),
-    );
-  }
-}
-
-// 배너 광고 위젯
-class _BannerAdWidget extends StatefulWidget {
-  const _BannerAdWidget();
-
-  @override
-  State<_BannerAdWidget> createState() => _BannerAdWidgetState();
-}
-
-class _BannerAdWidgetState extends State<_BannerAdWidget> {
-  BannerAd? _bannerAd;
-  bool _isLoaded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadBannerAd();
-  }
-
-  Future<void> _loadBannerAd() async {
-    if (!await AdHelper.ensureInitialized() || !mounted) return;
-
-    // 불러오는 중에 화면을 벗어나도 dispose()에서 해제되도록 요청 전에 보관한다.
-    final bannerAd = _bannerAd = BannerAd(
-      adUnitId: AdHelper.bannerAdUnitId,
-      size: AdSize.banner,
-      request: const AdRequest(),
-      listener: BannerAdListener(
-        onAdLoaded: (_) {
-          if (mounted) setState(() => _isLoaded = true);
-        },
-        onAdFailedToLoad: (ad, _) => ad.dispose(),
-      ),
-    );
-    await bannerAd.load();
-  }
-
-  @override
-  void dispose() {
-    _bannerAd?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_isLoaded || _bannerAd == null) return const SizedBox.shrink();
-    // 광고는 규격 크기(320×50)를 그대로 유지해야 하므로 앱 전체 비율 스케일에서 제외한다.
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16.0),
-      alignment: Alignment.center,
-      child: AppScale.unscaled(
-        context,
-        size: Size(
-          _bannerAd!.size.width.toDouble(),
-          _bannerAd!.size.height.toDouble(),
+        const SizedBox(height: 12),
+        Column(
+          key: TutorialTargets.homeKeywords,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: QuoteKeyword.mapSize.height,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(25),
+              ),
+              // 목록에 가려진 동안에는 버블만 멈춘다. 홈 전체를 멈추면 방금 누른 버튼의
+              // 물결 효과가 끝나지 않아, 다른 메뉴로 옮겨도 홈이 버려지지 않는다.
+              child: TickerMode(
+                enabled: !_isListOpen,
+                child: KeywordBubbles(
+                  tags: QuoteKeyword.tagsOf(feed.quotes),
+                  likes: feed.popularity?.tagLikes ?? const {},
+                  onSelected: (tag) => _openList(tag: tag),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _buildBrowseAllButton(),
+          ],
         ),
-        child: AdWidget(ad: _bannerAd!),
+      ],
+    );
+  }
+
+  Widget _buildSectionTitle(String title, {required Color color}) {
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 21,
+        height: 29 / 21,
+        fontWeight: FontWeight.w700,
+        color: color,
+      ),
+    );
+  }
+
+  Widget _buildBrowseAllButton() {
+    return Material(
+      color: const Color(0xFF81A684),
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: _openList,
+        child: SizedBox(
+          height: 52,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text(
+                '모든 명언 둘러보기',
+                style: TextStyle(
+                  fontSize: 17,
+                  height: 24 / 17,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 10),
+              SvgPicture.asset(
+                'assets/icon/figma_arrow_right.svg',
+                width: 20,
+                height: 20,
+                excludeFromSemantics: true,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

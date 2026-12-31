@@ -10,6 +10,9 @@ import 'saved_quotes.dart';
 /// 아이콘 크기와 위치는 Figma Action Group(130×32, 하트 23 → 간격 70 → 공유 18 → 19)
 /// 그대로이고, 누르는 영역만 버튼마다 [touchSize]로 넓다. 묶음이 32보다 [extraHeight]씩
 /// 위아래로 크므로, 카드는 위 간격과 아래 패딩에서 그만큼 빼야 전체 높이가 유지된다.
+///
+/// 두 버튼이 더 가까운 카드(홈의 인기 명언)는 [spacing]과 [touchWidth]를 함께 줄인다.
+/// [touchWidth]가 [spacing]보다 넓으면 누르는 영역이 겹친다.
 class CardActions extends StatelessWidget {
   const CardActions({
     super.key,
@@ -17,9 +20,13 @@ class CardActions extends StatelessWidget {
     required this.onShare,
     required this.shareTooltip,
     this.shareKey,
-  });
+    this.touchWidth = defaultTouchWidth,
+    this.spacing = defaultSpacing,
+  }) : assert(touchWidth <= spacing);
 
-  static const Size touchSize = Size(56, 48);
+  static const double defaultTouchWidth = 56;
+  static const double defaultSpacing = 23 / 2 + 70 + 18 / 2;
+  static const Size touchSize = Size(defaultTouchWidth, 48);
   static const double extraHeight = (48 - 32) / 2;
 
   final Widget heart;
@@ -27,20 +34,27 @@ class CardActions extends StatelessWidget {
   final String shareTooltip;
   final Key? shareKey;
 
+  /// 버튼마다 누르는 영역의 폭
+  final double touchWidth;
+
+  /// 하트와 공유 아이콘의 중심 간격
+  final double spacing;
+
   @override
   Widget build(BuildContext context) {
+    final buttonSize = Size(touchWidth, touchSize.height);
     return SizedBox(
-      width: 130 + (56 - 23) / 2, // 하트 왼쪽으로 넓어진 터치 영역만큼 더한다.
+      width: spacing + touchWidth,
       height: touchSize.height,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          SizedBox.fromSize(size: touchSize, child: heart),
+          SizedBox.fromSize(size: buttonSize, child: heart),
           IconButton(
             key: shareKey,
             onPressed: onShare,
             padding: EdgeInsets.zero,
-            constraints: BoxConstraints.tight(touchSize),
+            constraints: BoxConstraints.tight(buttonSize),
             style: IconButton.styleFrom(
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),

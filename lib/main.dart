@@ -330,7 +330,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   int _tutorialStepCount(TutorialSection section) {
     switch (section) {
       case TutorialSection.home:
-        return 3;
+        return 4;
       case TutorialSection.search:
       case TutorialSection.bookmarks:
         return 2;

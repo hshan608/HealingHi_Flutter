@@ -57,8 +57,14 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 |------|------|
 | `main.dart` | 부트스트랩, `MainScreen`(하단 탭 4개), 전면 광고 소유, `WidgetDataManager` |
 | `tab_pager.dart` | `TabPager` — 하단 탭 화면을 좌우 스와이프로 넘기는 페이저(아래 "탭 이동" 절) |
-| `home_page.dart` | `HomeScreen` — 명언 피드, 카드 이미지 공유 |
-| `search_page.dart` | `SearchScreen` — 저자/본문/주제 탭 검색 |
+| `home_page.dart` | `HomeScreen` — 명언 탭의 첫 화면. 이번 주 인기 명언, 키워드 버블, "모든 명언 둘러보기"(아래 "명언 탭" 절) |
+| `quote_list_page.dart` | `QuoteListScreen` — 홈에서 여는 명언 목록. 키워드 태그 버튼(`QuoteTagFilter`), 배너·전면 광고 |
+| `quote_card.dart` | `QuoteCard` — 홈의 인기 명언과 명언 목록이 함께 쓰는 카드(두 번 탭 복사, 이미지 공유, 신청 배지). 치수는 `QuoteCardStyle.featured`(홈)·`list`(목록) |
+| `quote_keywords.dart` | `QuoteKeyword` — 키워드별 버블 색·위치·크기와 표시 순서. `tagsOf()`는 **명언이 실제로 있는 키워드만** 돌려준다 |
+| `keyword_bubbles.dart` | `KeywordBubbles` — 떠다니는 키워드 버블. 위치는 `BubbleField.centersAt()`이 시간만으로 계산한다. `disableAnimations`면 멈춘다 |
+| `quote_popularity.dart` | `QuotePopularity.load()` — 전체 사용자의 좋아요 집계(인기 명언 ID, 키워드별 횟수). 실패 시 `null`. `QuoteFeed`가 함께 받아 보관한다 |
+| `published_request_notice.dart` | `PublishedRequestNotice` — 내 신청 명언이 게시됐을 때의 홈 팝업과, 처음 여는 목록에서의 맨 위 고정 |
+| `search_page.dart` | `SearchScreen` — 저자/본문 탭 검색(주제별 보기는 명언 목록의 태그 버튼이 맡는다) |
 | `like_page.dart` | `BookmarkScreen` — 보관함 |
 | `setting_page.dart` | `MyPageScreen` — 프로필, 언어, 알림, 공유 등급, 랭킹, 명언 신청 |
 | `admin_page.dart` | `AdminPage` — 관리자 로그인, 명언 신청 승인/거절(탭 1) |
@@ -71,14 +77,14 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `installation_identity.dart` | 설치 UUID 발급·보관, 이미지 경로용 공개 ID(`publicId`) 계산 |
 | `resoner_image_helper.dart` | 저자 이미지 자산 해석 |
 | `quote_share.dart` | 명언 카드 이미지 캡처·공유 공용 로직(`QuoteShare`, `QuoteShareCard`). 홈·보관함이 함께 사용 |
-| `quote_feed.dart` | `QuoteFeed.load()` — 명언 전체와 신청 명언 부가 정보(이미지·내 신청·닉네임)를 메모리에 30분 보관. 홈·검색이 함께 사용(아래 "앱 시작과 명언 재사용" 절) |
+| `quote_feed.dart` | `QuoteFeed.load()` — 명언 전체와 부가 정보(신청 명언의 이미지·내 신청·닉네임, 좋아요 집계)를 메모리에 30분 보관. 홈·명언 목록·검색이 함께 사용. 새로고침 중 일부 조회가 실패하면 `fillMissingFrom()`으로 이전 값을 채운다(아래 "앱 시작과 명언 재사용" 절) |
 | `request_quote_images.dart` | `RequestQuoteImages.load()` — 신청 명언(`req_`) 저자 이미지 URL 일괄 조회. 홈·검색·보관함이 함께 사용. 조회 실패 시 예외 대신 `null`을 돌려줘 명언 목록은 그대로 표시된다. 화면에서 `request_quote_images`를 직접 조회하지 않는다. `byAuthor()`는 저자 단위 화면(검색의 저자 목록·팝업)용이며, 내장 저자 이미지가 없을 때만 쓴다. `withAuthorInfo()`는 신청 명언에 같은 이름의 기존 저자 정보(`resoner_eng`·`imagefile`)를 채워 기존 사진을 찾게 한다 |
 | `request_quote_requester.dart` | `RequestQuoteRequester` — 신청 명언의 신청자 조회(`loadOwnIds()`·`loadNicknames()`, 실패 시 `null`)와 카드 배지(`badge()`)·내 신청 색과 테두리(`ownColor`·`ownCardBorder`). 홈·검색·보관함이 함께 사용 |
 | `app_popup.dart` | Figma 400×241 공용 안내 팝업(`AppNoticePopup`, `showAppNoticePopup`). 신청 완료·리뷰 확인·신청 승인 알림에 사용 |
 | `ad_helper.dart`, `nickname_generator.dart` | AdMob 초기화(`AdHelper.ensureInitialized()`)와 유닛 ID, 결정적 닉네임 생성 |
 | `background_return.dart` | `BackgroundReturn` — 다른 앱에서 돌아왔는지 판정(복귀 전면 광고 조건). 사진 선택처럼 앱이 직접 여는 외부 화면은 `ignoreDuring()`으로 감싸 제외한다 |
 | `return_ad_limit.dart` | `ReturnAdLimit` — 복귀 전면 광고를 1시간에 한 번으로 제한. 마지막 표시 시각을 SharedPreferences에 저장한다 |
-| `card_actions.dart` | `CardActions` — 명언 카드의 하트·공유 버튼 묶음. 홈·검색·보관함이 함께 사용. 아이콘은 Figma 크기·위치 그대로이고 누르는 영역만 56×48이다. 묶음이 Figma 높이(32)보다 위아래로 8씩 크므로 카드의 간격·패딩에서 `CardActions.extraHeight`를 뺀다. `SavedHeartButton` — 홈·검색의 하트 |
+| `card_actions.dart` | `CardActions` — 명언 카드의 하트·공유 버튼 묶음. 홈·검색·보관함이 함께 사용. 두 버튼이 더 가까운 홈 인기 명언 카드는 `spacing`·`touchWidth`를 줄여 쓴다. 아이콘은 Figma 크기·위치 그대로이고 누르는 영역만 56×48이다. 묶음이 Figma 높이(32)보다 위아래로 8씩 크므로 카드의 간격·패딩에서 `CardActions.extraHeight`를 뺀다. `SavedHeartButton` — 홈·검색의 하트 |
 | `saved_quotes.dart` | `SavedQuotes.instance` — 보관한 명언 ID(메모리). 하트를 누르면 **화면에 먼저 반영하고 서버 저장은 뒤에서** 하며, 실패하면 되돌린다. 화면에서 `users_quotes`를 직접 조회·수정하지 않는다. 테스트에서는 `setUp(SavedQuotes.reset)`으로 비운다 |
 | `card_heart_icon.dart` | `CardHeartIcon` — 홈·검색 카드 하트 아이콘. `LikeButton`은 보관 시에만 효과를 그리므로 해제(활성→비활성) 애니메이션을 여기서 재생한다. `likeBuilder` 안에서 쓰고 `identity`에 명언 ID를 넘긴다 |
 | `rank_medal.dart` | `AnimatedRankMedal` — 공유 랭킹 1~3위 메달(`assets/{n}_rank.png`) 흔들림 애니메이션. `disableAnimations`면 정지 이미지. `RankSparkle` — 내 순위가 1~3위(공유 1회 이상)일 때 설정 탭 프로필 사진 중심에 겹치는 반짝이(`assets/{n}_rank_mist.gif` 위에 `{n}_rank_star.webp`, Figma `mist_{n}`·`star_{n}` GIF). star 원본 GIF의 검정 테두리를 반투명으로 바꾼 애니메이션 WebP라, 시안 GIF를 다시 받으면 같은 처리를 해야 한다. mist도 시안 GIF(250×220)가 확대 시 계단 현상으로 깨져, 같은 궤적·색·28프레임으로 1000×880에 다시 그린 GIF다. star도 같은 이유로 24프레임 그대로 750×660에 다시 그렸다(시안 파일로 덮어쓰면 다시 깨진다). `disableAnimations`면 그리지 않는다. 순위는 `get_share_leaderboard` RPC로만 알 수 있다 |
@@ -98,13 +104,23 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 - 살짝 끌었다가 놓아도 옆 화면이 만들어졌다가 바로 버려진다. **탭 화면의 비동기 처리에서는 `await` 뒤 `setState` 전에 반드시 `mounted`를 확인한다.**
 - 탭 화면에 좌우로 끄는 위젯을 넣으면 그 위에서는 스와이프로 탭이 넘어가지 않는다. 입력창 위에서 끌 때도 커서 이동이 우선이다.
 
+### 명언 탭 — 홈과 명언 목록
+
+명언 탭은 `HomeScreen` 하나이고, 버블이나 "모든 명언 둘러보기"를 누르면 그 위에 `QuoteListScreen`을 겹쳐 연다(라우트 이동이 아니라 `_isListOpen` 상태다). `test/home_page_test.dart`가 동작을 고정한다.
+
+- 목록이 열려 있는 동안의 뒤로 가기는 홈으로 돌아온다. `HomeScreen`의 `PopScope`가 처리하며, 이때 `TabPager`의 `PopScope`도 함께 불리지만 이미 첫 탭이라 아무 일도 하지 않는다.
+- 다른 메뉴에 다녀오면 항상 홈부터 보인다. 홈은 가려진 동안 `Offstage`로 남아 있고, **움직임은 `KeywordBubbles`만 `TickerMode`로 멈춘다.** 홈 전체를 멈추면 방금 누른 버튼의 물결 효과가 끝나지 않아 `InkWell`이 화면을 붙잡고(keep-alive), 다른 메뉴로 옮겨도 홈이 버려지지 않는다.
+- 인기 명언의 순위(최근 7일 좋아요 → 누적 → 가장 최근)는 `get_quote_popularity`가 정한다. 좋아요가 하나도 없거나 집계에 실패하면 제목을 "오늘의 명언"으로 바꾸고 날짜마다 다른 명언을 보여준다.
+- 버블은 좋아요가 가장 많은 키워드가 시안 크기의 110%가 된다(`KeywordBubbles.maxGrowth`). 시안의 `개인`은 명언이 없어 숨겨져 있고, `tag_kr`이 `개인`인 명언이 등록되면 버블과 태그 버튼이 자동으로 나타난다.
+- 홈에는 버블이 계속 움직이므로 테스트에서 `pumpAndSettle()`을 쓰면 끝나지 않는다. `pump(Duration)`을 쓴다.
+
 ### 반응형 스케일 — 화면 코드는 고정 px, 확대·축소는 루트에서 한 번
 
 화면 코드는 Figma(440×956) px 값을 그대로 쓰고, 검수는 Pixel 9 에뮬레이터(411.4dp 폭)에서 했다. `MaterialApp.builder`에 걸린 `AppScale`(`responsive.dart`)이 **기기 짧은 변 ÷ 411.4** 배율로 전체 트리를 `Transform.scale`하고, `MediaQuery`의 size / padding / viewInsets를 같은 배율로 나눠 덮어쓴다. 그래서:
 
 - 새 화면을 만들 때도 `.w` / `.sp` 같은 변환 없이 **에뮬레이터 기준 px를 그대로 적는다.** 기준 기기에서는 배율이 정확히 1.0이라 변환이 생략된다.
 - 배율은 0.7~1.4로 제한된다. 구형 소형 폰·태블릿에서 남는 공간은 기존 `Expanded` 등 유연 레이아웃이 채운다.
-- **실제 px 크기가 고정돼야 하는 위젯은 `AppScale.unscaled()`로 감싼다.** 현재 홈 배너 광고(`_BannerAdWidget`)가 유일한 예다. 광고를 새로 넣을 때도 같은 처리를 해야 AdMob 규격 크기가 유지된다.
+- **실제 px 크기가 고정돼야 하는 위젯은 `AppScale.unscaled()`로 감싼다.** 현재 명언 목록의 배너 광고(`_BannerAdWidget`)가 유일한 예다. 광고를 새로 넣을 때도 같은 처리를 해야 AdMob 규격 크기가 유지된다.
 - `RepaintBoundary.toImage`(공유 카드 캡처)와 튜토리얼의 `localToGlobal` → `globalToLocal` 측정은 스케일 안팎을 왕복하므로 영향을 받지 않는다. 단, `localToGlobal` 결과를 화면 픽셀로 직접 쓰는 코드를 새로 넣으면 배율만큼 어긋난다.
 - 기준 기기를 바꾸려면 `AppScale.referenceWidth` 한 곳만 고친다. `test/responsive_test.dart`가 배율·인셋·히트 테스트·기준 기기 1.0 동작을 고정한다.
 
@@ -112,7 +128,7 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 
 - **`runApp()` 앞에는 첫 화면에 꼭 필요한 것만 둔다**(`.env` → 설치 ID → `Supabase.initialize`). 네트워크를 기다리는 작업을 앞에 넣으면 통신이 나쁠 때 빈 화면에서 멈춘다. 위젯 데이터와 알림 갱신은 `_updateAfterFirstFrame()`에서 첫 화면 뒤에 실행한다.
 - AdMob은 첫 광고를 불러올 때 `AdHelper.ensureInitialized()`가 초기화한다. 광고를 새로 넣을 때도 `load()` 전에 이 함수를 기다리고 `false`(미지원 플랫폼)면 불러오지 않는다.
-- 하단 메뉴를 옮기면 화면이 버려졌다가 새로 만들어진다. 홈·검색은 `QuoteFeed`에 보관된 목록을 다시 쓰고, 당겨서 새로고침하거나 30분이 지나면 서버에서 다시 받는다. 부가 정보 조회가 하나라도 실패한 목록은 보관하지 않는다.
+- 하단 메뉴를 옮기면 화면이 버려졌다가 새로 만들어진다. 홈·명언 목록·검색은 `QuoteFeed`에 보관된 목록을 다시 쓰고, 당겨서 새로고침하거나 30분이 지나면 서버에서 다시 받는다. 부가 정보 조회가 하나라도 실패한 목록은 보관하지 않는다.
 - **명언 목록이나 신청자 닉네임 표시를 바꾸는 작업을 추가하면 성공 후 `QuoteFeed.clear()`를 호출한다.** 현재 명언 승인, 닉네임 초기화 등 관리자 처리, 사용자 신고·숨기기가 호출한다.
 - 테스트에서 `HomeScreen`·`SearchScreen`을 띄울 때는 `setUp(QuoteFeed.clear)`로 앞 테스트의 목록을 비운다.
 
@@ -153,6 +169,7 @@ RPC를 거쳐야 하는 작업:
 | `get_share_leaderboard()` | RLS 때문에 남의 `users` 행을 읽을 수 없어 랭킹은 함수로만 조회. 상대는 `public_id`로만 알려 주고, 숨긴 사용자는 순위를 유지한 채 이름·사진만 가린다 |
 | `report_user(p_public_id, p_reason)` / `set_user_hidden(p_public_id, p_hidden)` | 신고·숨기기. 저장 테이블(`private.user_reports`, `private.hidden_users`)은 앱에서 직접 접근할 수 없다. 신고하면 자동으로 숨겨지고, 하루 20건까지 가능하다 |
 | `get_quote_requesters()` | 게시된 신청 명언의 신청자 닉네임. 남의 `request_quotes`·`users` 행을 읽을 수 없어 함수로만 조회한다. `device_id`는 인증 수단이므로 결과에 넣지 않는다 |
+| `get_quote_popularity()` | 전체 사용자의 좋아요(보관) 집계. 남의 `users_quotes` 행을 읽을 수 없어 함수로만 얻는다. 인기 명언 ID와 키워드별 횟수만 돌려주고 사용자·시각은 넣지 않는다 |
 | `is_nickname_available(p_user_id)` | 중복 확인도 남의 행 조회가 필요 |
 | `is_admin` / `admin_get_pending_quotes` / `admin_approve_quote` / `admin_reject_quote` / `admin_get_user_reports` / `admin_reset_nickname` / `admin_remove_profile_image` / `admin_resolve_user_reports` | 관리자 기능 전체. `authenticated`만 실행할 수 있고, 함수 안에서 `private.admins` 등록 여부를 다시 확인한다. `private` 스키마는 anon·authenticated에서 접근 불가 |
 
@@ -207,20 +224,20 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 `quotes.id`는 **정수가 아니라 text**다. 관리자가 신청을 승인하면 `admin_approve_quote`가 `quotes`에 `id = 'req_' || request_quotes.id` 형태로 행을 넣는다. 그래서:
 
 - 명언 ID는 코드 전반에서 `String`으로 다룬다. `_extractQuoteId()`가 `id ?? idx`를 문자열로 변환하는 이유다.
-- 홈 화면은 `req_` 접두어를 가진 명언을 골라 `request_quote_images`에서 저자 이미지를 별도 조회한다. **이미 사진이 있는 저자면 신청 때 올린 사진보다 기존 사진을 우선한다**(홈·검색·보관함·공유 이미지 공통, `test/request_author_image_test.dart`). 신청 행에는 한글 저자명만 있으므로 목록을 받은 뒤 반드시 `RequestQuoteImages.withAuthorInfo()`를 거쳐야 한다.
-- 자신이 신청해 게시된 명언은 카드에 파란 테두리와 "내가 신청한 명언" 배지가 붙는다(`_ownRequestQuoteIds`). 다른 사람이 신청한 명언은 테두리 없이 회색 배지에 신청자 닉네임이 붙는다(`_requesterNicknames`). 홈·보관함 카드, 검색의 본문 결과 카드와 저자·주제 팝업 카드에 표시한다. 검색은 흰 배경에서 카드 경계가 사라지지 않도록 기존 초록 테두리 위에 홈과 같은 파란 좌우 테두리를 겹쳐 그린다(`_ownRequestOverlay`). 닉네임 조회가 실패하면 배지만 빠지고 목록은 그대로 표시된다.
-- 새로 승인된 내 신청 명언은 **처음 확인하는 홈 목록에서만** 맨 위에 고정된다(`pinQuotesToTop`). 판정은 게시 안내 팝업과 같은 값(SharedPreferences `seen_own_request_quote_ids`)을 쓰며, 팝업을 닫으면 확인한 것으로 저장되어 다음 로드부터 무작위 순서에 섞인다. `test/home_quote_order_test.dart`가 이 동작을 고정한다.
+- 명언 목록을 받을 때 `req_` 접두어를 가진 명언을 골라 `request_quote_images`에서 저자 이미지를 별도 조회한다. **이미 사진이 있는 저자면 신청 때 올린 사진보다 기존 사진을 우선한다**(홈·검색·보관함·공유 이미지 공통, `test/request_author_image_test.dart`). 신청 행에는 한글 저자명만 있으므로 목록을 받은 뒤 반드시 `RequestQuoteImages.withAuthorInfo()`를 거쳐야 한다.
+- 자신이 신청해 게시된 명언은 카드에 파란 테두리와 "내가 신청한 명언" 배지가 붙는다(`_ownRequestQuoteIds`). 다른 사람이 신청한 명언은 테두리 없이 회색 배지에 신청자 닉네임이 붙는다(`_requesterNicknames`). 홈·명언 목록·보관함 카드, 검색의 본문 결과 카드와 저자 팝업 카드에 표시한다. 검색은 흰 배경에서 카드 경계가 사라지지 않도록 기존 초록 테두리 위에 홈과 같은 파란 좌우 테두리를 겹쳐 그린다(`_ownRequestOverlay`). 닉네임 조회가 실패하면 배지만 빠지고 목록은 그대로 표시된다.
+- 새로 승인된 내 신청 명언은 홈에서 팝업으로 한 번 알리고, **그 뒤 처음 여는 명언 목록에서만** 맨 위에 고정된다(`PublishedRequestNotice`, `pinQuotesToTop`). 팝업을 닫으면 SharedPreferences `seen_own_request_quote_ids`에 확인한 것으로 저장된다. 고정할 ID는 메모리에만 있어 목록을 열기 전에 앱을 종료하면 고정되지 않는다. `test/home_quote_order_test.dart`가 이 동작을 고정한다.
 
 ### 카드 버튼 반응 속도
 
-- **하트·공유 버튼을 `onDoubleTap`이 있는 `GestureDetector` 안에 넣지 않는다.** 한 번 눌러도 두 번째 탭을 기다리느라 0.3초 늦게 반응한다. 홈의 두 번 탭 복사는 저자·본문에만 걸려 있다.
+- **하트·공유 버튼을 `onDoubleTap`이 있는 `GestureDetector` 안에 넣지 않는다.** 한 번 눌러도 두 번째 탭을 기다리느라 0.3초 늦게 반응한다. 홈과 명언 목록의 두 번 탭 복사는 저자·본문에만 걸려 있다.
 - 공유 이미지는 카드에 들어가는 이미지를 `precacheImage`로 먼저 불러온 뒤 다음 프레임에 바로 캡처한다. `QuoteShareCard`에 이미지를 추가하면 미리 불러오는 목록에도 넣어야 빈 칸으로 캡처되지 않는다(`test/quote_share_test.dart`).
 
 ### 광고
 
 전면 광고 인스턴스는 `_MainScreenState`가 **단독으로** 소유하고, 자식 화면에는 `onInterstitialRequested` 콜백만 내려준다. 화면 안에서 `InterstitialAd`를 새로 만들면 중복 표시와 누수가 생긴다.
 
-트리거: 탭 전환 10회마다(뒤로 가기로 명언 탭에 온 것은 제외) · 홈에서 아래로 명언 50개 스크롤마다(위로 올릴 때는 없음) · 다른 앱에서 복귀 시(1시간에 한 번) · 명언 신청 완료 시. 배너는 홈 리스트 5개 카드마다 삽입된다.
+트리거: 탭 전환 10회마다(뒤로 가기로 명언 탭에 온 것은 제외) · 명언 목록에서 아래로 명언 50개 스크롤마다(위로 올릴 때는 없음) · 다른 앱에서 복귀 시(1시간에 한 번) · 명언 신청 완료 시. 배너는 명언 목록의 5개 카드마다 삽입된다. 홈 첫 화면에는 광고가 없다.
 
 "다른 앱에서 복귀"는 `BackgroundReturn.didReturn()`이 판정한다. 전면 광고 자체가 만드는 변화(`_isInterstitialShowing`)와 사진 선택·자르기 화면(`ignoreDuring()`)은 제외한다. Flutter는 돌아올 때도 `hidden`을 거치므로 `paused`로만 판정해야 한다.
 
@@ -230,10 +247,10 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 
 ### 튜토리얼
 
-- 진행 상태는 `users.tutorial_progress`(jsonb)에 `TutorialSection.storageKey`(`home_v1` 등) 단위로 저장된다. 내용을 개편하면 키 버전을 올려 다시 노출시킨다.
+- 진행 상태는 `users.tutorial_progress`(jsonb)에 `TutorialSection.storageKey`(`home_v2` 등) 단위로 저장된다. 내용을 개편하면 키 버전을 올려 다시 노출시킨다.
 - 강조 영역은 `TutorialTargets`의 `GlobalKey`로 실제 위젯 위치를 측정해 그린다. 대상 위젯을 옮기거나 키를 떼면 하드코딩된 `fallbackTarget` 사각형으로 떨어진다.
 - 카드 버튼 단계(홈 하트·공유, 보관함 하트)는 `_cardActionStep()`으로만 만든다. `fixedTargetSize`로 강조 영역을 버튼 중심 기준 44×44로 고정해, 실제 누르는 영역(56×48)과 관계없이 같은 영역이 그려진다.
-- 강조 키는 목록의 0번 카드에만 붙는다. 0번 카드가 스크롤로 해제되면 `fallbackTarget` 고정 좌표에 그려져 버튼과 어긋나므로, 홈은 `HomeScreen.isTutorialActive`가 켜질 때 목록을 맨 위로 되돌리고 보관함은 예시 카드를 맨 위에 넣는다.
+- 홈의 강조 키는 인기 명언 카드와 키워드 영역에, 보관함의 강조 키는 0번 카드에 붙는다. 대상이 화면에 없으면 `fallbackTarget` 고정 좌표에 그려져 어긋나므로, 홈은 `HomeScreen.isTutorialActive`가 켜질 때 열려 있던 명언 목록을 닫고 맨 위로 되돌리며 보관함은 예시 카드를 맨 위에 넣는다.
 - 단계에 `boundsKey`를 주면 패딩까지 포함한 강조 영역이 그 위젯 사각형 안으로 잘린다. `boundsInsets`로 경계를 안쪽으로 더 줄일 수 있다. 보관함 탭 단계는 강조 대상이 탭 전체가 아니라 아이콘·라벨 묶음(`TutorialTargets.bookmarkTabContent`, 좌우 패딩 12)이라 가로로 아이콘 범위만 강조한다. 경계는 탭 전체(`TutorialTargets.bookmarkTab`)이고 위쪽을 4 줄여, 강조 테두리가 바 상단 경계선에 붙어 본문 쪽으로 번져 보이지 않게 하고 아래쪽은 홈 인디케이터 위에서 멈춘다.
 - **단계 수가 두 곳에 중복 정의되어 있다** — `main.dart`의 `_tutorialStepCount()`와 `tutorial.dart`의 `_stepsFor()`. 단계를 추가·삭제할 때 둘을 함께 고쳐야 하며, 어긋나면 마지막 단계가 잘리거나 진행이 멈춘다.
 
@@ -255,9 +272,9 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 
 ## 알려진 제약과 주의사항
 
-- `final supabase = Supabase.instance.client;`가 `main.dart`, `home_page.dart`, `search_page.dart`, `like_page.dart`, `setting_page.dart`, `admin_page.dart`에 각각 top-level로 선언되어 있다. 새 화면을 만들 때도 이 패턴을 따르거나, 공용 모듈로 정리하려면 전부 함께 바꿔야 한다.
+- `final supabase = Supabase.instance.client;`가 `main.dart`, `search_page.dart`, `like_page.dart`, `setting_page.dart`, `admin_page.dart`에 각각 top-level로 선언되어 있다. 새 화면을 만들 때도 이 패턴을 따르거나, 공용 모듈로 정리하려면 전부 함께 바꿔야 한다.
 - `users.language`(`kor`/`eng`)는 저장·표시만 되고 **실제 화면은 항상 `text_kr` / `resoner_kr`을 렌더링한다.** `text_eng` / `tag_eng` 컬럼은 현재 어디서도 표시에 쓰이지 않으며, `resoner_eng`는 저자 이미지 매칭 전용이다. 다국어를 실제로 붙이려면 표시 계층 전체를 손봐야 한다.
-- `QuoteFeed`는 `quotes` 전체를 `select()`로 받고 홈은 클라이언트에서 `shuffle()`한다. 데이터가 늘어나면 이 경로가 먼저 문제가 된다.
+- `QuoteFeed`는 `quotes` 전체를 `select()`로 받고 명언 목록은 클라이언트에서 `shuffle()`한다. 데이터가 늘어나면 이 경로가 먼저 문제가 된다.
 - 로그 출력이 `print()`와 `debugPrint()`로 섞여 있다. `analysis_options.yaml`은 `flutter_lints` 기본값이라 `avoid_print`가 켜져 있지 않다.
 - `.env.development`와 `.env.production`은 `pubspec.yaml`의 assets에 등재되어 **앱 번들에 포함된다.** 서버에서만 알아야 하는 비밀은 여기에 두면 안 된다.
 - `.github/workflows/supabase-keep-alive.yml`이 주 2회 `quotes`를 조회해 무료 플랜 프로젝트의 휴면을 막는다. `SUPABASE_URL` / `SUPABASE_KEY` 리포지토리 시크릿에 의존한다.

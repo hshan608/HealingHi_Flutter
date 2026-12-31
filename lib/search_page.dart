@@ -19,8 +19,8 @@ final supabase = Supabase.instance.client;
 // ---- Figma 검색 화면 공통 색상 ----
 const Color _appGreen = Color(0xFF81A684); // 선택 탭·확인하기·공유 아이콘
 const Color _headerBackground = Color(0xFFDDE7DE); // 헤더 배경
-const Color _listItemBackground = Color(0xFFFAFAFA); // 저자·주제 카드, 팝업 시트 배경
-const Color _listItemBorder = Color(0xFFEEEEEE); // 저자·주제 카드 테두리, 아이콘 원 배경
+const Color _listItemBackground = Color(0xFFFAFAFA); // 저자 카드, 팝업 시트 배경
+const Color _listItemBorder = Color(0xFFEEEEEE); // 저자 카드 테두리, 아이콘 원 배경
 // 본문 카드·팝업 카드 테두리. Figma 스크린샷 픽셀 측정값(디자인 토큰 미확인).
 const Color _quoteCardBorder = Color(0xFFA7C1A9);
 const Color _chipBackground = Color(0xFFF5F5F5); // 태그 칩 배경
@@ -32,7 +32,7 @@ const Color _popupQuoteText = Color(0xFF333333); // 팝업 카드 명언 글자
 
 // ---- Figma 검색 화면 공통 치수 ----
 const double _listTopPadding = 29; // 헤더 하단 → 첫 카드
-const double _listItemGap = 25; // 저자·주제 카드 간격
+const double _listItemGap = 25; // 저자 카드 간격
 const double _quoteCardGap = 27; // 본문 카드 간격
 const EdgeInsets _listItemListPadding = EdgeInsets.fromLTRB(
   25,
@@ -61,9 +61,8 @@ class _SearchScreenState extends State<SearchScreen> {
   List<Map<String, dynamic>> _allQuotes = [];
   List<Map<String, dynamic>> _filteredQuotes = [];
   List<String> _uniqueAuthors = []; // 저자 검색용 고유 저자 목록
-  List<String> _uniqueSubjects = []; // 주제 검색용 고유 주제 목록
   bool _isLoading = true;
-  String _searchType = 'author'; // 'author', 'content', 또는 'subject'
+  String _searchType = 'author'; // 'author' 또는 'content'
   bool _hasSearched = false;
   Map<String, String> _authorImageFileMap = {}; // resoner_kr -> imagefile
   Map<String, String> _authorEngMap = {}; // resoner_kr -> resoner_eng
@@ -150,7 +149,6 @@ class _SearchScreenState extends State<SearchScreen> {
       setState(() {
         _filteredQuotes = [];
         _uniqueAuthors = [];
-        _uniqueSubjects = [];
         _hasSearched = false;
       });
       return;
@@ -170,9 +168,8 @@ class _SearchScreenState extends State<SearchScreen> {
             .toSet()
             .toList();
         _uniqueAuthors = matchingAuthors;
-        _uniqueSubjects = [];
         _filteredQuotes = [];
-      } else if (_searchType == 'content') {
+      } else {
         // 본문 검색: text_kr만 검색
         _filteredQuotes = _allQuotes.where((quote) {
           return quote['text_kr'].toString().toLowerCase().contains(
@@ -180,22 +177,6 @@ class _SearchScreenState extends State<SearchScreen> {
           );
         }).toList();
         _uniqueAuthors = [];
-        _uniqueSubjects = [];
-      } else {
-        // 주제 검색: tag_kr을 검색하고 중복 제거 (group by)
-        final matchingSubjects = _allQuotes
-            .where(
-              (quote) => (quote['tag_kr']?.toString() ?? '')
-                  .toLowerCase()
-                  .contains(query.toLowerCase()),
-            )
-            .map((quote) => quote['tag_kr']?.toString() ?? '')
-            .where((tag) => tag.isNotEmpty)
-            .toSet()
-            .toList();
-        _uniqueSubjects = matchingSubjects;
-        _uniqueAuthors = [];
-        _filteredQuotes = [];
       }
     });
   }
@@ -248,29 +229,15 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   /// 현재 검색 유형에 결과가 하나 이상 있는지
-  bool get _hasResults {
-    switch (_searchType) {
-      case 'author':
-        return _uniqueAuthors.isNotEmpty;
-      case 'subject':
-        return _uniqueSubjects.isNotEmpty;
-      default:
-        return _filteredQuotes.isNotEmpty;
-    }
-  }
+  bool get _hasResults => _searchType == 'author'
+      ? _uniqueAuthors.isNotEmpty
+      : _filteredQuotes.isNotEmpty;
 
-  /// 검색 상태에 따라 바뀌는 상단 안내문(Figma Top Text 5종)
+  /// 검색 상태에 따라 바뀌는 상단 안내문(Figma Top Text)
   String get _headerTitle {
     if (!_hasSearched) return '지금 필요한 문장을 찾아보세요.';
     if (!_hasResults) return '일치하는 결과를 찾지 못했어요.';
-    switch (_searchType) {
-      case 'author':
-        return '찾으시는 저자를 선택해 주세요.';
-      case 'content':
-        return '검색된 문장을 확인해 보세요.';
-      default:
-        return '찾으시는 주제를 선택해 주세요.';
-    }
+    return _searchType == 'author' ? '찾으시는 저자를 선택해 주세요.' : '검색된 문장을 확인해 보세요.';
   }
 
   Widget _buildSearchTabLabel({required String type, required String label}) {
@@ -315,8 +282,6 @@ class _SearchScreenState extends State<SearchScreen> {
                 _buildSearchTabLabel(type: 'author', label: '저자'),
                 tabGap,
                 _buildSearchTabLabel(type: 'content', label: '본문'),
-                tabGap,
-                _buildSearchTabLabel(type: 'subject', label: '주제'),
               ],
             ),
           ),
@@ -336,14 +301,6 @@ class _SearchScreenState extends State<SearchScreen> {
                 Expanded(
                   child: ColoredBox(
                     color: _searchType == 'content'
-                        ? selectedColor
-                        : unselectedColor,
-                  ),
-                ),
-                tabGap,
-                Expanded(
-                  child: ColoredBox(
-                    color: _searchType == 'subject'
                         ? selectedColor
                         : unselectedColor,
                   ),
@@ -491,7 +448,7 @@ class _SearchScreenState extends State<SearchScreen> {
           height: 122,
         ),
         title: '검색하고 싶은 항목을 우선 선택해주세요.',
-        subtitle: '저자, 본문, 주제, 어느 것을 찾고 싶으세요?',
+        subtitle: '저자, 본문, 어느 것을 찾고 싶으세요?',
       );
     }
 
@@ -509,20 +466,6 @@ class _SearchScreenState extends State<SearchScreen> {
           separatorBuilder: (_, _) => const SizedBox(height: _listItemGap),
           itemBuilder: (context, index) =>
               _buildAuthorItem(_uniqueAuthors[index]),
-        ),
-      );
-    }
-
-    // 주제 검색인 경우
-    if (_searchType == 'subject') {
-      return RefreshIndicator(
-        onRefresh: () => _loadQuotes(refresh: true),
-        child: ListView.separated(
-          padding: _listItemListPadding,
-          itemCount: _uniqueSubjects.length,
-          separatorBuilder: (_, _) => const SizedBox(height: _listItemGap),
-          itemBuilder: (context, index) =>
-              _buildSubjectItem(_uniqueSubjects[index]),
         ),
       );
     }
@@ -622,34 +565,13 @@ class _SearchScreenState extends State<SearchScreen> {
         .where((q) => q['resoner_kr']?.toString() == author)
         .toList();
 
-    _showQuotesBottomSheet(
-      title: author,
-      leading: _buildAuthorAvatar(author, size: 73),
-      quotes: authorQuotes,
-      authorOf: (_) => author,
-    );
+    _showQuotesBottomSheet(author: author, quotes: authorQuotes);
   }
 
-  // 주제의 명언 목록 팝업
-  void _showSubjectQuotesDialog(String subject) {
-    final subjectQuotes = _allQuotes
-        .where((q) => q['tag_kr']?.toString() == subject)
-        .toList();
-
-    _showQuotesBottomSheet(
-      title: subject,
-      leading: _buildSubjectIcon(size: 73),
-      quotes: subjectQuotes,
-      authorOf: (quote) => quote['resoner_kr']?.toString() ?? '',
-    );
-  }
-
-  /// 저자·주제 공통 결과 팝업(Figma Pop up 49:3726 / 49:3842)
+  /// 저자 결과 팝업(Figma Pop up 49:3726)
   void _showQuotesBottomSheet({
-    required String title,
-    required Widget leading,
+    required String author,
     required List<Map<String, dynamic>> quotes,
-    required String Function(Map<String, dynamic> quote) authorOf,
   }) {
     showModalBottomSheet<void>(
       context: context,
@@ -715,11 +637,11 @@ class _SearchScreenState extends State<SearchScreen> {
                             height: 79,
                             child: Row(
                               children: [
-                                leading,
+                                _buildAuthorAvatar(author, size: 73),
                                 const SizedBox(width: 30),
                                 Expanded(
                                   child: Text(
-                                    title,
+                                    author,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -764,7 +686,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                 ),
                                 quoteId: _extractQuoteId(quote),
                                 tag: quote['tag_kr']?.toString(),
-                                author: authorOf(quote),
+                                author: author,
                               );
                             },
                           ),
@@ -864,37 +786,10 @@ class _SearchScreenState extends State<SearchScreen> {
     border: RequestQuoteRequester.ownCardBorder,
   );
 
-  // 저자 아이템 위젯
+  /// 저자 목록 카드(Figma Author Card: 390×80)
   Widget _buildAuthorItem(String author) {
-    return _buildListItem(
-      onTap: () => _showAuthorQuotesDialog(author),
-      leading: _buildAuthorAvatar(author, size: 59),
-      title: author,
-    );
-  }
-
-  // 주제 아이템 위젯
-  Widget _buildSubjectItem(String subject) {
-    return _buildListItem(
-      onTap: () => _showSubjectQuotesDialog(subject),
-      // Figma "Frame 9" 60×59: 이름 시작 위치(x=87)를 맞추기 위해 60 폭 안에 59 원을 둔다
-      leading: SizedBox(
-        width: 60,
-        height: 59,
-        child: Center(child: _buildSubjectIcon(size: 59)),
-      ),
-      title: subject,
-    );
-  }
-
-  /// 저자·주제 공통 리스트 카드(Figma Author Card / Topic Card: 390×80)
-  Widget _buildListItem({
-    required VoidCallback onTap,
-    required Widget leading,
-    required String title,
-  }) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: () => _showAuthorQuotesDialog(author),
       child: Container(
         height: 80,
         padding: const EdgeInsets.symmetric(horizontal: 15),
@@ -905,11 +800,11 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         child: Row(
           children: [
-            leading,
+            _buildAuthorAvatar(author, size: 59),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                title,
+                author,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -996,17 +891,6 @@ class _SearchScreenState extends State<SearchScreen> {
         color: _listItemBorder,
         child: image,
       ),
-    );
-  }
-
-  /// 원형 배경을 포함한 주제 태그 원본 이미지.
-  Widget _buildSubjectIcon({required double size}) {
-    return SvgPicture.asset(
-      'assets/icon/search_subject.svg',
-      width: size,
-      height: size,
-      fit: BoxFit.contain,
-      excludeFromSemantics: true,
     );
   }
 
@@ -1182,7 +1066,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 }
 
-/// 저자·주제 카드 우측의 8×12 우향 삼각형(Figma "Button" 폴리곤). 전용 SVG가 없어 직접 그린다.
+/// 저자 카드 우측의 8×12 우향 삼각형(Figma "Button" 폴리곤). 전용 SVG가 없어 직접 그린다.
 class _RightTrianglePainter extends CustomPainter {
   const _RightTrianglePainter(this.color);
 
