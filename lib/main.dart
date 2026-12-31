@@ -12,6 +12,7 @@ import 'background_return.dart';
 import 'search_page.dart';
 import 'like_page.dart';
 import 'setting_page.dart';
+import 'tab_pager.dart';
 import 'tutorial.dart';
 import 'installation_identity.dart';
 import 'typographic_quotes.dart';
@@ -190,7 +191,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   static const double _navContentHeight = 52;
   static const double _navMinBottomInset = 34;
 
-  int _currentIndex = 0;
+  final _pageController = PageController();
+  int _currentIndex = 0; // 하단 메뉴에 강조할 탭. 스와이프 중에도 바뀐다
+  int _settledIndex = 0; // 이동이 끝나 화면에 자리 잡은 탭
   int _navSwitchCount = 0; // 탭 전환 횟수
   InterstitialAd? _interstitialAd;
   bool _isInterstitialLoading = false;
@@ -219,6 +222,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _interstitialAd?.dispose();
+    _pageController.dispose();
     super.dispose();
   }
 
@@ -306,11 +310,16 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     ad.show();
   }
 
-  void _onNavTap(int index) {
-    if (index == _currentIndex) return; // 같은 탭 재탭은 카운트 제외
+  void _onTabChanged(int index) {
+    setState(() => _currentIndex = index);
+  }
+
+  // 메뉴 탭과 스와이프 모두 이동이 끝난 뒤 여기로 온다. 같은 탭 재탭과 끌다가 되돌아온 경우는
+  // 오지 않으므로 전환 횟수에서 빠지고, 끄는 도중에 광고나 튜토리얼이 뜨지도 않는다.
+  void _onTabSettled(int index) {
     _navSwitchCount++;
     setState(() {
-      _currentIndex = index;
+      _settledIndex = index;
       _tutorialStepIndex = 0;
     });
 
@@ -329,7 +338,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   TutorialSection get _currentTutorialSection =>
-      TutorialSection.values[_currentIndex];
+      TutorialSection.values[_settledIndex];
 
   bool get _shouldShowTutorial =>
       _tutorialStateLoaded &&
@@ -392,7 +401,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     return Stack(
       children: [
         Scaffold(
-          body: _buildCurrentScreen(),
+          body: TabPager(
+            controller: _pageController,
+            onTabChanged: _onTabChanged,
+            onTabSettled: _onTabSettled,
+            children: _buildScreens(),
+          ),
           // Figma Bottom Navigation(h 80)은 iPhone 홈 인디케이터 34를 포함한 높이다.
           // 총 높이는 _navContentHeight(52, Figma 46보다 6 여유) + 하단 인셋(최소 34).
           // 아래쪽은 실제 시스템 인셋만큼만 비우고, 남은 영역 전체에서 아이콘·라벨을
@@ -454,26 +468,23 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   // 홈·보관함 튜토리얼 여부를 화면에 내려주기 위해 빌드 시점에 구성한다.
-  Widget _buildCurrentScreen() {
-    switch (_currentIndex) {
-      case 0:
-        return HomeScreen(
-          onInterstitialRequested: _requestInterstitial,
-          isTutorialActive:
-              _shouldShowTutorial &&
-              _currentTutorialSection == TutorialSection.home,
-        );
-      case 1:
-        return const SearchScreen();
-      case 2:
-        return BookmarkScreen(
-          isTutorialActive:
-              _shouldShowTutorial &&
-              _currentTutorialSection == TutorialSection.bookmarks,
-        );
-      default:
-        return MyPageScreen(onInterstitialRequested: _requestInterstitial);
-    }
+  // 순서는 하단 메뉴의 index, TutorialSection의 순서와 같아야 한다.
+  List<Widget> _buildScreens() {
+    return [
+      HomeScreen(
+        onInterstitialRequested: _requestInterstitial,
+        isTutorialActive:
+            _shouldShowTutorial &&
+            _currentTutorialSection == TutorialSection.home,
+      ),
+      const SearchScreen(),
+      BookmarkScreen(
+        isTutorialActive:
+            _shouldShowTutorial &&
+            _currentTutorialSection == TutorialSection.bookmarks,
+      ),
+      MyPageScreen(onInterstitialRequested: _requestInterstitial),
+    ];
   }
 
   Widget _buildNavigationItem({
@@ -498,7 +509,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         button: true,
         label: label,
         child: InkWell(
-          onTap: () => _onNavTap(index),
+          onTap: () => _pageController.jumpToPage(index),
           // 터치 영역은 탭 전체로 두고, 아이콘·라벨 묶음만 [contentKey]로 측정할 수
           // 있도록 묶음 크기의 Column을 가운데 놓는다(튜토리얼 강조 영역의 가로 범위).
           child: Center(

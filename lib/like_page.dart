@@ -91,6 +91,7 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
       await _loadSavedQuotes();
     } catch (e) {
       print('보관함 사용자 식별자 로드 실패: $e');
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
@@ -101,14 +102,13 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
     await ResonerImageHelper.load();
     final userIdx = _userIdx;
     if (userIdx == null) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('사용자 정보를 불러올 수 없습니다. 프로필을 먼저 저장해주세요.')),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('사용자 정보를 불러올 수 없습니다. 프로필을 먼저 저장해주세요.')),
+      );
       return;
     }
 
@@ -125,6 +125,7 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
           .toList();
 
       if (quoteIds.isEmpty) {
+        if (!mounted) return;
         setState(() {
           _savedQuotes.clear();
           _isLoading = false;
@@ -160,14 +161,13 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
       });
     } catch (e) {
       print('보관함 로드 실패: $e');
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('보관함을 불러오지 못했습니다: $e')));
-      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('보관함을 불러오지 못했습니다: $e')));
     }
   }
 

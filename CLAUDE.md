@@ -56,6 +56,7 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | 파일 | 역할 |
 |------|------|
 | `main.dart` | 부트스트랩, `MainScreen`(하단 탭 4개), 전면 광고 소유, `WidgetDataManager` |
+| `tab_pager.dart` | `TabPager` — 하단 탭 화면을 좌우 스와이프로 넘기는 페이저(아래 "탭 이동" 절) |
 | `home_page.dart` | `HomeScreen` — 명언 피드, 카드 이미지 공유 |
 | `search_page.dart` | `SearchScreen` — 저자/본문/주제 탭 검색 |
 | `like_page.dart` | `BookmarkScreen` — 보관함 |
@@ -82,6 +83,16 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `responsive.dart` | `AppScale` — 앱 루트 비율 스케일(아래 "반응형 스케일" 절) |
 
 상태 관리는 `StatefulWidget` + `setState()`뿐이며 외부 라이브러리를 쓰지 않는다.
+
+### 탭 이동 — 메뉴 탭과 스와이프가 같은 경로를 탄다
+
+하단 메뉴를 누르면 `PageController.jumpToPage()`로 즉시 이동하고, 좌우 스와이프는 `TabPager`의 `PageView`가 처리한다. 둘 다 `TabPager`의 콜백으로 모인다(`test/tab_pager_test.dart`가 동작을 고정한다).
+
+- `onTabChanged`는 화면이 절반 넘게 넘어간 순간 불리고 되돌리면 다시 불린다. 하단 메뉴 강조(`_currentIndex`)에만 쓴다.
+- `onTabSettled`는 다른 탭으로 넘어가 완전히 멈췄을 때 한 번만 불린다. **탭 전환 횟수(전면 광고)와 튜토리얼(`_settledIndex`)은 여기에만 연결한다.** `onTabChanged`에 연결하면 끄는 도중에 광고나 튜토리얼이 뜬다.
+- 화면은 들어올 때 새로 만들고 벗어나면 버린다. 보관함·공유 횟수·좋아요 상태를 최신으로 유지하는 방식이므로 `AutomaticKeepAliveClientMixin`을 붙이지 않는다.
+- 살짝 끌었다가 놓아도 옆 화면이 만들어졌다가 바로 버려진다. **탭 화면의 비동기 처리에서는 `await` 뒤 `setState` 전에 반드시 `mounted`를 확인한다.**
+- 탭 화면에 좌우로 끄는 위젯을 넣으면 그 위에서는 스와이프로 탭이 넘어가지 않는다. 입력창 위에서 끌 때도 커서 이동이 우선이다.
 
 ### 반응형 스케일 — 화면 코드는 고정 px, 확대·축소는 루트에서 한 번
 

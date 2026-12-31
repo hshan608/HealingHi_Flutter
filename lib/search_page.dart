@@ -149,14 +149,13 @@ class _SearchScreenState extends State<SearchScreen> {
         _isLoading = false;
       });
     } catch (error) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('데이터를 불러오는데 실패했습니다: $error')));
-      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('데이터를 불러오는데 실패했습니다: $error')));
     }
   }
 

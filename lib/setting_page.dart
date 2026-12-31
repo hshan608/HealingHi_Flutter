@@ -857,6 +857,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
       await _loadUserData();
     } catch (e) {
       print('디바이스 ID 가져오기 실패: $e');
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
@@ -888,6 +889,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
           .eq('device_id', _deviceId!)
           .maybeSingle();
 
+      if (!mounted) return;
       if (response != null) {
         // 데이터가 있으면 불러오기
         final savedName = response['user_id']?.toString().trim() ?? '';
@@ -918,6 +920,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
       await _loadMyShareRank();
     } catch (e) {
       print('사용자 정보 로드 실패: $e');
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
