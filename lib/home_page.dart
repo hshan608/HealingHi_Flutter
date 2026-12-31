@@ -684,10 +684,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 5개 카드마다 배너 광고, 30번째 명언마다 전면 광고를 삽입한 리스트
+  // 5개 카드마다 배너 광고, 50번째 명언마다 전면 광고를 삽입한 리스트
   Widget _buildQuoteListWithAds() {
     const int bannerFrequency = 5; // 명언 5개당 배너 광고 1회
-    const int interstitialFrequency = 30; // 명언 30개마다 전면 광고 1회
+    const int interstitialFrequency = 50; // 명언 50개마다 전면 광고 1회
     final int adCount = _quotes.length ~/ bannerFrequency;
     final int totalItems = _quotes.length + adCount;
 
@@ -705,7 +705,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final int quoteIndex = listIndex - (listIndex ~/ (bannerFrequency + 1));
         if (quoteIndex >= _quotes.length) return const SizedBox.shrink();
 
-        // 30번째 명언마다 전면 광고 트리거 (29, 59, 89 ... 번째 인덱스)
+        // 50번째 명언마다 전면 광고 트리거 (49, 99, 149 ... 번째 인덱스)
         final scrollDirection = _quoteScrollController.hasClients
             ? _quoteScrollController.position.userScrollDirection
             : ScrollDirection.idle;
