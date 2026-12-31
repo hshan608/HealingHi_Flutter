@@ -7,6 +7,7 @@ import 'package:healing_hi/installation_identity.dart';
 import 'package:healing_hi/like_page.dart';
 import 'package:healing_hi/request_quote_requester.dart';
 import 'package:healing_hi/resoner_image_helper.dart';
+import 'package:healing_hi/saved_quotes.dart';
 // ignore: depend_on_referenced_packages
 import 'package:http/http.dart' as http;
 // ignore: depend_on_referenced_packages
@@ -18,6 +19,8 @@ void main() {
   const nickname = '사랑스러운여행자1234';
 
   var requesterStatus = 200;
+
+  setUp(SavedQuotes.reset);
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();

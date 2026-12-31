@@ -78,6 +78,8 @@ dart format lib/            # `flutter format`은 제거된 명령이다
 | `ad_helper.dart`, `nickname_generator.dart` | AdMob 초기화(`AdHelper.ensureInitialized()`)와 유닛 ID, 결정적 닉네임 생성 |
 | `background_return.dart` | `BackgroundReturn` — 다른 앱에서 돌아왔는지 판정(복귀 전면 광고 조건). 사진 선택처럼 앱이 직접 여는 외부 화면은 `ignoreDuring()`으로 감싸 제외한다 |
 | `return_ad_limit.dart` | `ReturnAdLimit` — 복귀 전면 광고를 1시간에 한 번으로 제한. 마지막 표시 시각을 SharedPreferences에 저장한다 |
+| `card_actions.dart` | `CardActions` — 명언 카드의 하트·공유 버튼 묶음. 홈·검색·보관함이 함께 사용. 아이콘은 Figma 크기·위치 그대로이고 누르는 영역만 56×48이다. 묶음이 Figma 높이(32)보다 위아래로 8씩 크므로 카드의 간격·패딩에서 `CardActions.extraHeight`를 뺀다. `SavedHeartButton` — 홈·검색의 하트 |
+| `saved_quotes.dart` | `SavedQuotes.instance` — 보관한 명언 ID(메모리). 하트를 누르면 **화면에 먼저 반영하고 서버 저장은 뒤에서** 하며, 실패하면 되돌린다. 화면에서 `users_quotes`를 직접 조회·수정하지 않는다. 테스트에서는 `setUp(SavedQuotes.reset)`으로 비운다 |
 | `card_heart_icon.dart` | `CardHeartIcon` — 홈·검색 카드 하트 아이콘. `LikeButton`은 보관 시에만 효과를 그리므로 해제(활성→비활성) 애니메이션을 여기서 재생한다. `likeBuilder` 안에서 쓰고 `identity`에 명언 ID를 넘긴다 |
 | `rank_medal.dart` | `AnimatedRankMedal` — 공유 랭킹 1~3위 메달(`assets/{n}_rank.png`) 흔들림 애니메이션. `disableAnimations`면 정지 이미지. `RankSparkle` — 내 순위가 1~3위(공유 1회 이상)일 때 설정 탭 프로필 사진 중심에 겹치는 반짝이(`assets/{n}_rank_mist.gif` 위에 `{n}_rank_star.webp`, Figma `mist_{n}`·`star_{n}` GIF). star 원본 GIF의 검정 테두리를 반투명으로 바꾼 애니메이션 WebP라, 시안 GIF를 다시 받으면 같은 처리를 해야 한다. mist도 시안 GIF(250×220)가 확대 시 계단 현상으로 깨져, 같은 궤적·색·28프레임으로 1000×880에 다시 그린 GIF다. star도 같은 이유로 24프레임 그대로 750×660에 다시 그렸다(시안 파일로 덮어쓰면 다시 깨진다). `disableAnimations`면 그리지 않는다. 순위는 `get_share_leaderboard` RPC로만 알 수 있다 |
 | `image_mime.dart` | 업로드 이미지 확장자 → 표준 MIME 변환(`ImageMime`). Storage 업로드의 `contentType`은 반드시 이걸로 만든다 |
@@ -209,6 +211,11 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 - 자신이 신청해 게시된 명언은 카드에 파란 테두리와 "내가 신청한 명언" 배지가 붙는다(`_ownRequestQuoteIds`). 다른 사람이 신청한 명언은 테두리 없이 회색 배지에 신청자 닉네임이 붙는다(`_requesterNicknames`). 홈·보관함 카드, 검색의 본문 결과 카드와 저자·주제 팝업 카드에 표시한다. 검색은 흰 배경에서 카드 경계가 사라지지 않도록 기존 초록 테두리 위에 홈과 같은 파란 좌우 테두리를 겹쳐 그린다(`_ownRequestOverlay`). 닉네임 조회가 실패하면 배지만 빠지고 목록은 그대로 표시된다.
 - 새로 승인된 내 신청 명언은 **처음 확인하는 홈 목록에서만** 맨 위에 고정된다(`pinQuotesToTop`). 판정은 게시 안내 팝업과 같은 값(SharedPreferences `seen_own_request_quote_ids`)을 쓰며, 팝업을 닫으면 확인한 것으로 저장되어 다음 로드부터 무작위 순서에 섞인다. `test/home_quote_order_test.dart`가 이 동작을 고정한다.
 
+### 카드 버튼 반응 속도
+
+- **하트·공유 버튼을 `onDoubleTap`이 있는 `GestureDetector` 안에 넣지 않는다.** 한 번 눌러도 두 번째 탭을 기다리느라 0.3초 늦게 반응한다. 홈의 두 번 탭 복사는 저자·본문에만 걸려 있다.
+- 공유 이미지는 카드에 들어가는 이미지를 `precacheImage`로 먼저 불러온 뒤 다음 프레임에 바로 캡처한다. `QuoteShareCard`에 이미지를 추가하면 미리 불러오는 목록에도 넣어야 빈 칸으로 캡처되지 않는다(`test/quote_share_test.dart`).
+
 ### 광고
 
 전면 광고 인스턴스는 `_MainScreenState`가 **단독으로** 소유하고, 자식 화면에는 `onInterstitialRequested` 콜백만 내려준다. 화면 안에서 `InterstitialAd`를 새로 만들면 중복 표시와 누수가 생긴다.
@@ -225,7 +232,7 @@ MCP 서버는 세션마다 인증이 필요하다. 인증 전에는 DB 스키마
 
 - 진행 상태는 `users.tutorial_progress`(jsonb)에 `TutorialSection.storageKey`(`home_v1` 등) 단위로 저장된다. 내용을 개편하면 키 버전을 올려 다시 노출시킨다.
 - 강조 영역은 `TutorialTargets`의 `GlobalKey`로 실제 위젯 위치를 측정해 그린다. 대상 위젯을 옮기거나 키를 떼면 하드코딩된 `fallbackTarget` 사각형으로 떨어진다.
-- 카드 버튼 단계(홈 하트·공유, 보관함 하트)는 `_cardActionStep()`으로만 만든다. `fixedTargetSize`로 강조 영역을 버튼 중심 기준 44×44로 고정해, 측정 크기가 달라도(홈 `LikeButton`은 빈 카운트 영역 때문에 23×32) 같은 영역이 그려진다.
+- 카드 버튼 단계(홈 하트·공유, 보관함 하트)는 `_cardActionStep()`으로만 만든다. `fixedTargetSize`로 강조 영역을 버튼 중심 기준 44×44로 고정해, 실제 누르는 영역(56×48)과 관계없이 같은 영역이 그려진다.
 - 강조 키는 목록의 0번 카드에만 붙는다. 0번 카드가 스크롤로 해제되면 `fallbackTarget` 고정 좌표에 그려져 버튼과 어긋나므로, 홈은 `HomeScreen.isTutorialActive`가 켜질 때 목록을 맨 위로 되돌리고 보관함은 예시 카드를 맨 위에 넣는다.
 - 단계에 `boundsKey`를 주면 패딩까지 포함한 강조 영역이 그 위젯 사각형 안으로 잘린다. `boundsInsets`로 경계를 안쪽으로 더 줄일 수 있다. 보관함 탭 단계는 강조 대상이 탭 전체가 아니라 아이콘·라벨 묶음(`TutorialTargets.bookmarkTabContent`, 좌우 패딩 12)이라 가로로 아이콘 범위만 강조한다. 경계는 탭 전체(`TutorialTargets.bookmarkTab`)이고 위쪽을 4 줄여, 강조 테두리가 바 상단 경계선에 붙어 본문 쪽으로 번져 보이지 않게 하고 아래쪽은 홈 인디케이터 위에서 멈춘다.
 - **단계 수가 두 곳에 중복 정의되어 있다** — `main.dart`의 `_tutorialStepCount()`와 `tutorial.dart`의 `_stepsFor()`. 단계를 추가·삭제할 때 둘을 함께 고쳐야 하며, 어긋나면 마지막 단계가 잘리거나 진행이 멈춘다.

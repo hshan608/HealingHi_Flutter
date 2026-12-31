@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:healing_hi/quote_feed.dart';
 import 'package:healing_hi/request_quote_requester.dart';
 import 'package:healing_hi/resoner_image_helper.dart';
+import 'package:healing_hi/saved_quotes.dart';
 import 'package:healing_hi/search_page.dart';
 // ignore: depend_on_referenced_packages
 import 'package:http/http.dart' as http;
@@ -21,6 +22,7 @@ void main() {
   var requesterStatus = 200;
 
   setUp(QuoteFeed.clear);
+  setUp(SavedQuotes.reset);
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();

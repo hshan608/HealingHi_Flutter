@@ -4,7 +4,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:like_button/like_button.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'dart:math';
 import 'ad_helper.dart';
@@ -17,7 +16,8 @@ import 'resoner_image_helper.dart';
 import 'typographic_quotes.dart';
 import 'tutorial.dart';
 import 'app_popup.dart';
-import 'card_heart_icon.dart';
+import 'card_actions.dart';
+import 'saved_quotes.dart';
 
 // Supabase 클라이언트 전역 변수
 final supabase = Supabase.instance.client;
@@ -57,10 +57,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final ScrollController _quoteScrollController = ScrollController();
   List<Map<String, dynamic>> _quotes = [];
   bool _isLoading = true;
-  String? _deviceId;
-  int? _userIdx;
-  bool _isSavingLike = false;
-  Set<String> _savedQuoteIds = {};
   Map<String, String> _requestQuoteImages = {}; // 'req_42' -> image_url
   Set<String> _ownRequestQuoteIds = {};
   Map<String, String> _requesterNicknames = {}; // 'req_42' -> 신청자 닉네임
@@ -75,7 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     ResonerImageHelper.load();
     _loadQuotes();
-    _initUserIdentity();
+    SavedQuotes.instance.preload();
   }
 
   @override
@@ -220,155 +216,18 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // 디바이스 ID와 사용자 idx 로드
-  Future<void> _initUserIdentity() async {
-    try {
-      final deviceId = InstallationIdentity.id;
-      _deviceId = deviceId;
-
-      final user = await supabase
-          .from('users')
-          .select('idx')
-          .eq('device_id', deviceId)
-          .maybeSingle();
-
-      if (user != null && mounted) {
-        setState(() {
-          _userIdx = _toInt(user['idx']);
-        });
-        await _loadSavedQuoteIds();
-      }
-    } catch (e) {
-      // 디바이스 정보를 가져오지 못해도 앱 동작에는 영향 없음
-      print('사용자 식별자 로드 실패: $e');
-    }
-  }
-
-  Future<void> _loadSavedQuoteIds() async {
-    if (_userIdx == null) return;
-    try {
-      final userQuotes = await supabase
-          .from('users_quotes')
-          .select('quotes_id')
-          .eq('user_idx', _userIdx!);
-
-      final ids = userQuotes
-          .map<String?>((row) => row['quotes_id']?.toString())
-          .where((id) => id != null && id.isNotEmpty)
-          .cast<String>()
-          .toSet();
-
-      if (mounted) {
-        setState(() {
-          _savedQuoteIds = ids;
-        });
-      }
-    } catch (e) {
-      print('저장된 명언 ID 로드 실패: $e');
-    }
-  }
-
-  Future<void> _toggleUserQuote(String? quoteId) async {
-    if (quoteId == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('명언 ID를 찾을 수 없습니다.')));
-      }
-      return;
-    }
-
-    if (_isSavingLike) return;
-    setState(() {
-      _isSavingLike = true;
-    });
-
-    try {
-      // 사용자 idx가 없으면 다시 시도
-      if (_userIdx == null) {
-        await _initUserIdentity();
-      }
-
-      if (_userIdx == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('사용자 정보를 불러오지 못했습니다. 프로필 저장 후 다시 시도해주세요.'),
-            ),
-          );
-        }
-        return;
-      }
-
-      final isSaved = _savedQuoteIds.contains(quoteId);
-
-      if (isSaved) {
-        // 이미 저장됨 → 삭제
-        await supabase
-            .from('users_quotes')
-            .delete()
-            .eq('user_idx', _userIdx!)
-            .eq('quotes_id', quoteId);
-
-        if (mounted) {
-          setState(() {
-            _savedQuoteIds.remove(quoteId);
-          });
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('보관함에서 삭제되었습니다.')));
-        }
-      } else {
-        // 저장 안됨 → 추가
-        await supabase.from('users_quotes').upsert({
-          'user_idx': _userIdx,
-          'quotes_id': quoteId,
-        }, onConflict: 'user_idx,quotes_id');
-
-        if (mounted) {
-          setState(() {
-            _savedQuoteIds.add(quoteId);
-          });
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('보관함에 저장되었습니다.')));
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('저장 중 오류가 발생했습니다: $e')));
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSavingLike = false;
-        });
-      }
-    }
-  }
-
   String? _extractQuoteId(Map<String, dynamic> quote) {
     final value = quote['id'] ?? quote['idx'];
     if (value == null) return null;
     return value.toString();
   }
 
-  int? _toInt(dynamic value) {
-    if (value == null) return null;
-    if (value is int) return value;
-    if (value is String) return int.tryParse(value);
-    return null;
-  }
-
   // 공유 카운트 증가
   Future<void> _incrementShareCount() async {
-    if (_deviceId == null) return;
     try {
       await supabase.rpc(
         'increment_share_count',
-        params: {'p_device_id': _deviceId},
+        params: {'p_device_id': InstallationIdentity.id},
       );
     } catch (e) {
       print('공유 카운트 업데이트 실패: $e');
@@ -499,173 +358,127 @@ class _HomeScreenState extends State<HomeScreen> {
           : _requesterNicknames[quoteId],
     );
     return _AnimatedCardItem(
-      child: GestureDetector(
-        onDoubleTap: () async {
-          await Clipboard.setData(
-            ClipboardData(
-              text:
-                  '“$content” ─ $title\n'
-                  '당신의 하루에 머무는 한마디, 힐링하이\n'
-                  '(앱 링크)',
+      child: Container(
+        key: isTutorialTarget ? TutorialTargets.homeCard : null,
+        margin: const EdgeInsets.only(bottom: 18),
+        padding: EdgeInsets.fromLTRB(
+          isOwnRequest ? 12 : 16,
+          23,
+          isOwnRequest ? 12 : 16,
+          23 - CardActions.extraHeight,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(25),
+          border: isOwnRequest ? RequestQuoteRequester.ownCardBorder : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 두 번 탭하면 복사한다. 하트·공유 버튼까지 감싸면 버튼을 한 번 눌러도 두 번째
+            // 탭을 기다리느라 0.3초 늦게 반응하므로 저자와 본문에만 둔다.
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onDoubleTap: () async {
+                await Clipboard.setData(
+                  ClipboardData(
+                    text:
+                        '“$content” ─ $title\n'
+                        '당신의 하루에 머무는 한마디, 힐링하이\n'
+                        '(앱 링크)',
+                  ),
+                );
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('클립보드에 복사되었습니다!')),
+                  );
+                }
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 상단: 프로필 이미지 + 저자명
+                  Row(
+                    children: [
+                      _buildAuthorImage(
+                        quoteId: quoteId,
+                        resolvedImagePath: resolvedImagePath,
+                      ),
+                      const SizedBox(width: 15),
+                      // Figma: 이름 → 배지 아이콘 → 배지 텍스트 간격 모두 15
+                      ...RequestQuoteRequester.nameWithBadge(
+                        name: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.black,
+                          ),
+                        ),
+                        badge: requestBadge,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  // 명언 텍스트
+                  Text(
+                    content,
+                    textAlign: TextAlign.left,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w300,
+                      color: Color(0xFF414141),
+                      height: 25 / 18,
+                      letterSpacing: -0.36,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          );
-          if (mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('클립보드에 복사되었습니다!')));
-          }
-        },
-        child: Container(
-          key: isTutorialTarget ? TutorialTargets.homeCard : null,
-          margin: const EdgeInsets.only(bottom: 18),
-          padding: EdgeInsets.symmetric(
-            horizontal: isOwnRequest ? 12 : 16,
-            vertical: 23,
-          ),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(25),
-            border: isOwnRequest ? RequestQuoteRequester.ownCardBorder : null,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 상단: 프로필 이미지 + 저자명
-              Row(
-                children: [
-                  _buildAuthorImage(
-                    quoteId: quoteId,
-                    resolvedImagePath: resolvedImagePath,
-                  ),
-                  const SizedBox(width: 15),
-                  // Figma: 이름 → 배지 아이콘 → 배지 텍스트 간격 모두 15
-                  ...RequestQuoteRequester.nameWithBadge(
-                    name: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.black,
-                      ),
-                    ),
-                    badge: requestBadge,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              // 명언 텍스트
-              Text(
-                content,
-                textAlign: TextAlign.left,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w300,
-                  color: Color(0xFF414141),
-                  height: 25 / 18,
-                  letterSpacing: -0.36,
-                ),
-              ),
-              const SizedBox(height: 18),
-              // 하단: 태그 + 좋아요/공유 버튼
-              Row(
-                children: [
-                  // 태그
-                  if (tag != null && tag.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9),
-                      height: 32,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF5F5F5),
-                        borderRadius: BorderRadius.circular(18.5),
-                      ),
-                      child: Text(
-                        '# $tag',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          color: Color(0xFF9E9E9E),
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                  const Spacer(),
-                  SizedBox(
-                    width: 130,
+            const SizedBox(height: 18 - CardActions.extraHeight),
+            // 하단: 태그 + 좋아요/공유 버튼
+            Row(
+              children: [
+                // 태그
+                if (tag != null && tag.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
                     height: 32,
-                    child: Row(
-                      children: [
-                        LikeButton(
-                          key: isTutorialTarget
-                              ? TutorialTargets.homeLike
-                              : null,
-                          size: 23,
-                          padding: EdgeInsets.zero,
-                          likeCountPadding: EdgeInsets.zero,
-                          isLiked:
-                              quoteId != null &&
-                              _savedQuoteIds.contains(quoteId),
-                          // Figma Like Toggle 활성 색상(#FF8788) 계열로 통일
-                          circleColor: const CircleColor(
-                            start: Color(0xFFFF8788),
-                            end: Color(0xFFFF6B6C),
-                          ),
-                          bubblesColor: const BubblesColor(
-                            dotPrimaryColor: Color(0xFFFF8788),
-                            dotSecondaryColor: Color(0xFFFFB3B3),
-                          ),
-                          // 해제 시에도 애니메이션이 보이도록 전용 아이콘을 쓴다.
-                          likeBuilder: (bool isLiked) {
-                            return Center(
-                              child: CardHeartIcon(
-                                isLiked: isLiked,
-                                identity: quoteId,
-                              ),
-                            );
-                          },
-                          onTap: (bool isLiked) async {
-                            await _toggleUserQuote(quoteId);
-                            return !isLiked;
-                          },
-                        ),
-                        const SizedBox(width: 70),
-                        IconButton(
-                          key: isTutorialTarget
-                              ? TutorialTargets.homeShare
-                              : null,
-                          onPressed: () {
-                            _captureAndShareQuoteImage(
-                              author: title,
-                              content: content,
-                              quoteId: quoteId,
-                              imageFile: imageFile,
-                              resonerEng: resonerEng,
-                            );
-                          },
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 18,
-                            height: 20,
-                          ),
-                          style: IconButton.styleFrom(
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          icon: SvgPicture.asset(
-                            'assets/icon/figma_card_share.svg',
-                            width: 18,
-                            height: 20,
-                          ),
-                          tooltip: '이미지로 공유하기',
-                        ),
-                      ],
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F5F5),
+                      borderRadius: BorderRadius.circular(18.5),
+                    ),
+                    child: Text(
+                      '# $tag',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        color: Color(0xFF9E9E9E),
+                        fontWeight: FontWeight.w400,
+                      ),
                     ),
                   ),
-                ],
-              ),
-            ],
-          ),
+                const Spacer(),
+                CardActions(
+                  heart: SavedHeartButton(
+                    key: isTutorialTarget ? TutorialTargets.homeLike : null,
+                    quoteId: quoteId,
+                  ),
+                  shareKey: isTutorialTarget ? TutorialTargets.homeShare : null,
+                  shareTooltip: '이미지로 공유하기',
+                  onShare: () => _captureAndShareQuoteImage(
+                    author: title,
+                    content: content,
+                    quoteId: quoteId,
+                    imageFile: imageFile,
+                    resonerEng: resonerEng,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

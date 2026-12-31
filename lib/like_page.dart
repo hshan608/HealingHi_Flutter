@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'card_actions.dart';
 import 'installation_identity.dart';
 import 'quote_share.dart';
 import 'request_quote_images.dart';
 import 'request_quote_requester.dart';
 import 'resoner_image_helper.dart';
+import 'saved_quotes.dart';
 import 'typographic_quotes.dart';
 import 'tutorial.dart';
 
@@ -29,8 +31,6 @@ class BookmarkScreen extends StatefulWidget {
 class _BookmarkScreenState extends State<BookmarkScreen> {
   final List<Map<String, dynamic>> _savedQuotes = [];
   bool _isLoading = true;
-  String? _deviceId;
-  int? _userIdx;
   Map<String, String> _requestQuoteImages = {}; // 'req_42' -> image_url
   Set<String> _ownRequestQuoteIds = {};
   Map<String, String> _requesterNicknames = {}; // 'req_42' -> 신청자 닉네임
@@ -40,7 +40,7 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
   void initState() {
     super.initState();
     ResonerImageHelper.load();
-    _initUserIdentity();
+    _loadSavedQuotes();
     if (widget.isTutorialActive) {
       _loadTutorialSampleQuote();
     }
@@ -73,57 +73,22 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
     }
   }
 
-  Future<void> _initUserIdentity() async {
+  /// [refresh]면 보관 목록을 서버에서 다시 받는다.
+  Future<void> _loadSavedQuotes({bool refresh = false}) async {
+    await ResonerImageHelper.load();
     try {
-      final deviceId = InstallationIdentity.id;
-      _deviceId = deviceId;
-
-      final user = await supabase
-          .from('users')
-          .select('idx')
-          .eq('device_id', deviceId)
-          .maybeSingle();
-
-      if (user != null) {
-        _userIdx = _toInt(user['idx']);
+      if (!await SavedQuotes.instance.load(refresh: refresh)) {
+        if (!mounted) return;
+        setState(() {
+          _isLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('사용자 정보를 불러올 수 없습니다. 프로필을 먼저 저장해주세요.')),
+        );
+        return;
       }
 
-      await _loadSavedQuotes();
-    } catch (e) {
-      print('보관함 사용자 식별자 로드 실패: $e');
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-      });
-    }
-  }
-
-  Future<void> _loadSavedQuotes() async {
-    await ResonerImageHelper.load();
-    final userIdx = _userIdx;
-    if (userIdx == null) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('사용자 정보를 불러올 수 없습니다. 프로필을 먼저 저장해주세요.')),
-      );
-      return;
-    }
-
-    try {
-      final userQuotes = await supabase
-          .from('users_quotes')
-          .select('quotes_id')
-          .eq('user_idx', userIdx);
-
-      final quoteIds = userQuotes
-          .map<String?>((row) => row['quotes_id']?.toString())
-          .where((id) => id != null && id!.isNotEmpty)
-          .cast<String>()
-          .toList();
-
+      final quoteIds = SavedQuotes.instance.ids;
       if (quoteIds.isEmpty) {
         if (!mounted) return;
         setState(() {
@@ -165,26 +130,26 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
       setState(() {
         _isLoading = false;
       });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('보관함을 불러오지 못했습니다: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('보관함을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 시도해주세요.'),
+        ),
+      );
     }
   }
 
-  // Supabase에서 북마크 삭제 (애니메이션과 분리)
-  Future<void> _deleteFromSupabase(String? quoteId) async {
-    if (quoteId == null || _userIdx == null) return;
+  // 보관 해제 (애니메이션과 분리)
+  Future<void> _removeSaved(String? quoteId) async {
+    if (quoteId == null) return;
     try {
-      await supabase
-          .from('users_quotes')
-          .delete()
-          .eq('user_idx', _userIdx!)
-          .eq('quotes_id', quoteId);
+      await SavedQuotes.instance.setSaved(quoteId, false);
     } catch (e) {
+      // 오류 원문에는 설치 ID(인증 수단)가 들어 있을 수 있어 화면에 보이지 않는다.
+      debugPrint('보관 해제 실패: $e');
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('삭제 중 오류가 발생했습니다: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('삭제하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해주세요.')),
+        );
       }
     }
   }
@@ -202,11 +167,10 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
 
   // 공유 카운트 증가
   Future<void> _incrementShareCount() async {
-    if (_deviceId == null) return;
     try {
       await supabase.rpc(
         'increment_share_count',
-        params: {'p_device_id': _deviceId},
+        params: {'p_device_id': InstallationIdentity.id},
       );
     } catch (e) {
       print('공유 카운트 업데이트 실패: $e');
@@ -279,7 +243,7 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
                         ),
                       )
                     : RefreshIndicator(
-                        onRefresh: _loadSavedQuotes,
+                        onRefresh: () => _loadSavedQuotes(refresh: true),
                         child: ListView.builder(
                           padding: const EdgeInsets.fromLTRB(27, 5, 27, 5),
                           itemCount: displayQuotes.length,
@@ -315,7 +279,7 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
                                   : _requesterNicknames[quoteId],
                               isTutorialTarget: index == 0,
                               isSample: isSample,
-                              onRemoveFromDB: _deleteFromSupabase,
+                              onRemoveFromDB: _removeSaved,
                               onRemoveFromList: _removeFromList,
                               onShare: _shareContent,
                             );
@@ -328,13 +292,6 @@ class _BookmarkScreenState extends State<BookmarkScreen> {
         ),
       ),
     );
-  }
-
-  int? _toInt(dynamic value) {
-    if (value == null) return null;
-    if (value is int) return value;
-    if (value is String) return int.tryParse(value);
-    return null;
   }
 }
 
@@ -436,7 +393,7 @@ class _AnimatedBookmarkCardState extends State<_AnimatedBookmarkCard>
     if (widget.isSample || _isRemoving) return;
     _isRemoving = true;
 
-    // Supabase 삭제를 백그라운드에서 시작 (애니메이션과 병렬)
+    // 서버 삭제를 백그라운드에서 시작 (애니메이션과 병렬)
     widget.onRemoveFromDB(widget.quoteId);
 
     // 하트 축소 애니메이션
@@ -465,9 +422,11 @@ class _AnimatedBookmarkCardState extends State<_AnimatedBookmarkCard>
           opacity: _fadeAnimation,
           child: Container(
             margin: const EdgeInsets.only(bottom: 18),
-            padding: EdgeInsets.symmetric(
-              horizontal: widget.isOwnRequest ? 12 : 16,
-              vertical: 23,
+            padding: EdgeInsets.fromLTRB(
+              widget.isOwnRequest ? 12 : 16,
+              23,
+              widget.isOwnRequest ? 12 : 16,
+              23 - CardActions.extraHeight,
             ),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -548,7 +507,7 @@ class _AnimatedBookmarkCardState extends State<_AnimatedBookmarkCard>
                     letterSpacing: -0.36,
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 18 - CardActions.extraHeight),
                 // 하단: 태그 + 좋아요/공유 버튼
                 Row(
                   children: [
@@ -573,31 +532,27 @@ class _AnimatedBookmarkCardState extends State<_AnimatedBookmarkCard>
                         ),
                       ),
                     const Spacer(),
-                    // 하트 버튼 (커스텀 애니메이션)
-                    GestureDetector(
-                      key: widget.isTutorialTarget
-                          ? TutorialTargets.bookmarkLike
-                          : null,
-                      onTap: _isRemoving ? null : _handleUnlike,
-                      child: AnimatedBuilder(
-                        animation: _heartScale,
-                        builder: (context, child) {
-                          return Transform.scale(
-                            scale: _heartScale.value,
-                            child: child,
-                          );
-                        },
-                        child: SvgPicture.asset(
-                          'assets/icon/figma_saved_heart.svg',
-                          width: 23,
-                          height: 19,
+                    CardActions(
+                      // 하트 버튼 (커스텀 애니메이션)
+                      heart: GestureDetector(
+                        key: widget.isTutorialTarget
+                            ? TutorialTargets.bookmarkLike
+                            : null,
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _isRemoving ? null : _handleUnlike,
+                        child: Center(
+                          child: ScaleTransition(
+                            scale: _heartScale,
+                            child: SvgPicture.asset(
+                              'assets/icon/figma_saved_heart.svg',
+                              width: 23,
+                              height: 19,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 70),
-                    // 공유 버튼
-                    IconButton(
-                      onPressed: () => widget.onShare(
+                      shareTooltip: '공유하기',
+                      onShare: () => widget.onShare(
                         widget.title,
                         widget.content,
                         widget.requestImageUrl != null
@@ -606,23 +561,7 @@ class _AnimatedBookmarkCardState extends State<_AnimatedBookmarkCard>
                             ? AssetImage(widget.resonerImagePath!)
                             : null,
                       ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 18,
-                        height: 20,
-                      ),
-                      style: IconButton.styleFrom(
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      icon: SvgPicture.asset(
-                        'assets/icon/figma_card_share.svg',
-                        width: 18,
-                        height: 20,
-                      ),
-                      tooltip: '공유하기',
                     ),
-                    const SizedBox(width: 19),
                   ],
                 ),
               ],

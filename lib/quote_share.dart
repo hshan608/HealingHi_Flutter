@@ -49,15 +49,14 @@ class QuoteShare {
     // 중간에 빠져나가는 경로(화면 이탈 등)에서도 안내가 남지 않도록 finally에서 닫는다.
     final hideGeneratingNotice = _showGeneratingNotice(context);
     try {
-      if (authorImage != null) {
-        try {
-          await precacheImage(
-            authorImage,
-            context,
-          ).timeout(const Duration(seconds: 3));
-        } catch (_) {
-          // 이미지 로드 실패 시 기본 프로필 아이콘을 사용한다.
-        }
+      // 카드가 첫 프레임에 완성되도록 카드에 들어가는 이미지를 미리 불러온다.
+      try {
+        await Future.wait([
+          precacheImage(QuoteShareCard.quoteIcon, context),
+          if (authorImage != null) precacheImage(authorImage, context),
+        ]).timeout(const Duration(seconds: 3));
+      } catch (_) {
+        // 이미지 로드 실패 시 기본 프로필 아이콘을 사용한다.
       }
 
       if (!context.mounted) return;
@@ -86,8 +85,8 @@ class QuoteShare {
       Overlay.of(context).insert(entry);
 
       try {
-        // 위젯이 렌더링될 때까지 대기
-        await Future.delayed(const Duration(milliseconds: 300));
+        // 카드가 그려지는 다음 프레임까지만 기다린다.
+        await WidgetsBinding.instance.endOfFrame;
 
         if (!context.mounted) {
           entry.remove();
@@ -100,6 +99,7 @@ class QuoteShare {
 
         final image = await boundary.toImage(pixelRatio: 3.0);
         final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+        image.dispose();
         if (byteData == null) throw Exception('이미지 변환 실패');
 
         final pngBytes = byteData.buffer.asUint8List();
@@ -232,6 +232,8 @@ class QuoteShareCard extends StatelessWidget {
     this.authorImage,
   });
 
+  static const quoteIcon = AssetImage('assets/share_quote_icon.png');
+
   final String author;
   final String content;
   final ImageProvider<Object>? authorImage;
@@ -253,8 +255,8 @@ class QuoteShareCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Image.asset(
-              'assets/share_quote_icon.png',
+            const Image(
+              image: quoteIcon,
               width: 42,
               height: 42,
               fit: BoxFit.contain,

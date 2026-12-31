@@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:like_button/like_button.dart';
-import 'card_heart_icon.dart';
+import 'card_actions.dart';
 import 'installation_identity.dart';
 import 'quote_feed.dart';
 import 'request_quote_images.dart';
 import 'request_quote_requester.dart';
 import 'resoner_image_helper.dart';
+import 'saved_quotes.dart';
 import 'typographic_quotes.dart';
 import 'tutorial.dart';
 
@@ -26,7 +26,6 @@ const Color _quoteCardBorder = Color(0xFFA7C1A9);
 const Color _chipBackground = Color(0xFFF5F5F5); // 태그 칩 배경
 const Color _chipText = Color(0xFF9E9E9E); // 태그 칩 글자
 const Color _mutedGrey = Color(0xFF757575); // 안내 문구, 핸들, 하트 기본색
-const Color _likeActive = Color(0xFFFF8788); // Figma Like Toggle 활성 색
 const Color _quoteText = Color(0xFF595959); // 본문 카드 명언 글자
 const Color _quoteHighlight = Color(0xFF414141); // 본문 카드 검색어 강조
 const Color _popupQuoteText = Color(0xFF333333); // 팝업 카드 명언 글자
@@ -66,10 +65,6 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _isLoading = true;
   String _searchType = 'author'; // 'author', 'content', 또는 'subject'
   bool _hasSearched = false;
-  String? _deviceId;
-  int? _userIdx;
-  bool _isSavingLike = false;
-  Set<String> _savedQuoteIds = {};
   Map<String, String> _authorImageFileMap = {}; // resoner_kr -> imagefile
   Map<String, String> _authorEngMap = {}; // resoner_kr -> resoner_eng
   Map<String, String> _requestQuoteImages = {}; // 'req_42' -> image_url
@@ -82,7 +77,7 @@ class _SearchScreenState extends State<SearchScreen> {
     super.initState();
     ResonerImageHelper.load();
     _loadQuotes();
-    _initUserIdentity();
+    SavedQuotes.instance.preload();
   }
 
   @override
@@ -149,131 +144,6 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  // 디바이스 ID와 사용자 idx 로드
-  Future<void> _initUserIdentity() async {
-    try {
-      final deviceId = InstallationIdentity.id;
-      _deviceId = deviceId;
-
-      final user = await supabase
-          .from('users')
-          .select('idx')
-          .eq('device_id', deviceId)
-          .maybeSingle();
-
-      if (user != null && mounted) {
-        setState(() {
-          _userIdx = _toInt(user['idx']);
-        });
-        await _loadSavedQuoteIds();
-      }
-    } catch (e) {
-      debugPrint('사용자 식별자 로드 실패: $e');
-    }
-  }
-
-  Future<void> _loadSavedQuoteIds() async {
-    if (_userIdx == null) return;
-    try {
-      final userQuotes = await supabase
-          .from('users_quotes')
-          .select('quotes_id')
-          .eq('user_idx', _userIdx!);
-
-      final ids = userQuotes
-          .map<String?>((row) => row['quotes_id']?.toString())
-          .where((id) => id != null && id.isNotEmpty)
-          .cast<String>()
-          .toSet();
-
-      if (mounted) {
-        setState(() {
-          _savedQuoteIds = ids;
-        });
-      }
-    } catch (e) {
-      debugPrint('저장된 명언 ID 로드 실패: $e');
-    }
-  }
-
-  Future<void> _toggleUserQuote(String? quoteId) async {
-    if (quoteId == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('명언 ID를 찾을 수 없습니다.')));
-      }
-      return;
-    }
-
-    if (_isSavingLike) return;
-    setState(() {
-      _isSavingLike = true;
-    });
-
-    try {
-      if (_userIdx == null) {
-        await _initUserIdentity();
-      }
-
-      if (_userIdx == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('사용자 정보를 불러오지 못했습니다. 프로필 저장 후 다시 시도해주세요.'),
-            ),
-          );
-        }
-        return;
-      }
-
-      final isSaved = _savedQuoteIds.contains(quoteId);
-
-      if (isSaved) {
-        await supabase
-            .from('users_quotes')
-            .delete()
-            .eq('user_idx', _userIdx!)
-            .eq('quotes_id', quoteId);
-
-        if (mounted) {
-          setState(() {
-            _savedQuoteIds.remove(quoteId);
-          });
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('보관함에서 삭제되었습니다.')));
-        }
-      } else {
-        await supabase.from('users_quotes').upsert({
-          'user_idx': _userIdx,
-          'quotes_id': quoteId,
-        }, onConflict: 'user_idx,quotes_id');
-
-        if (mounted) {
-          setState(() {
-            _savedQuoteIds.add(quoteId);
-          });
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('보관함에 저장되었습니다.')));
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('저장 중 오류가 발생했습니다: $e')));
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSavingLike = false;
-        });
-      }
-    }
-  }
-
   // 검색 함수
   void _performSearch(String query) {
     if (query.isEmpty) {
@@ -336,20 +206,12 @@ class _SearchScreenState extends State<SearchScreen> {
     return value.toString();
   }
 
-  int? _toInt(dynamic value) {
-    if (value == null) return null;
-    if (value is int) return value;
-    if (value is String) return int.tryParse(value);
-    return null;
-  }
-
   // 공유 카운트 증가
   Future<void> _incrementShareCount() async {
-    if (_deviceId == null) return;
     try {
       await supabase.rpc(
         'increment_share_count',
-        params: {'p_device_id': _deviceId},
+        params: {'p_device_id': InstallationIdentity.id},
       );
     } catch (e) {
       debugPrint('공유 카운트 업데이트 실패: $e');
@@ -929,7 +791,12 @@ class _SearchScreenState extends State<SearchScreen> {
     final isOwnRequest = _ownRequestQuoteIds.contains(quoteId);
     final requestBadge = _buildRequestBadge(quoteId, isOwnRequest);
     return Container(
-      padding: const EdgeInsets.fromLTRB(25, 26, 25, 19),
+      padding: const EdgeInsets.fromLTRB(
+        25,
+        26,
+        25,
+        19 - CardActions.extraHeight,
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -966,7 +833,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ],
           ),
           // Figma: 본문 하단 → Footer 상단 35
-          const SizedBox(height: 35),
+          const SizedBox(height: 35 - CardActions.extraHeight),
           _buildCardFooter(
             tag: tag,
             quoteId: quoteId,
@@ -1217,14 +1084,13 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  /// 카드 하단: 태그 칩 + 하트·공유 액션 그룹(Figma Footer 높이 32, Action Group 폭 130)
+  /// 카드 하단: 태그 칩 + 하트·공유 버튼(Figma Footer 높이 32, 터치 영역은 [CardActions] 참고)
   Widget _buildCardFooter({
     required String? tag,
     required String? quoteId,
     required String author,
     required String content,
   }) {
-    final isSaved = quoteId != null && _savedQuoteIds.contains(quoteId);
     return Row(
       children: [
         Expanded(
@@ -1235,57 +1101,10 @@ class _SearchScreenState extends State<SearchScreen> {
                 )
               : const SizedBox.shrink(),
         ),
-        SizedBox(
-          width: 130,
-          height: 32,
-          child: Row(
-            children: [
-              LikeButton(
-                size: 23,
-                padding: EdgeInsets.zero,
-                likeCountPadding: EdgeInsets.zero,
-                isLiked: isSaved,
-                circleColor: const CircleColor(
-                  start: _likeActive,
-                  end: Color(0xFFFF6B6C),
-                ),
-                bubblesColor: const BubblesColor(
-                  dotPrimaryColor: _likeActive,
-                  dotSecondaryColor: Color(0xFFFFB3B3),
-                ),
-                // 해제 시에도 애니메이션이 보이도록 전용 아이콘을 쓴다.
-                likeBuilder: (bool isLiked) {
-                  return Center(
-                    child: CardHeartIcon(isLiked: isLiked, identity: quoteId),
-                  );
-                },
-                onTap: (bool isLiked) async {
-                  await _toggleUserQuote(quoteId);
-                  // 저장 실패 시 하트가 뒤집히지 않도록 실제 보관 상태를 반환
-                  return quoteId != null && _savedQuoteIds.contains(quoteId);
-                },
-              ),
-              const SizedBox(width: 70),
-              IconButton(
-                onPressed: () => _shareContent(author, content),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 18,
-                  height: 20,
-                ),
-                style: IconButton.styleFrom(
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: SvgPicture.asset(
-                  'assets/icon/figma_card_share.svg',
-                  width: 18,
-                  height: 20,
-                ),
-                tooltip: '공유하기',
-              ),
-            ],
-          ),
+        CardActions(
+          heart: SavedHeartButton(quoteId: quoteId),
+          shareTooltip: '공유하기',
+          onShare: () => _shareContent(author, content),
         ),
       ],
     );
@@ -1307,7 +1126,12 @@ class _SearchScreenState extends State<SearchScreen> {
     final requestBadge = _buildRequestBadge(quoteId, isOwnRequest);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 23),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        23,
+        16,
+        23 - CardActions.extraHeight,
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -1344,7 +1168,7 @@ class _SearchScreenState extends State<SearchScreen> {
           const SizedBox(height: 18),
           // 명언 텍스트(검색어 강조)
           _buildHighlightedContent(content),
-          const SizedBox(height: 18),
+          const SizedBox(height: 18 - CardActions.extraHeight),
           // 하단: 태그 + 좋아요/공유 버튼
           _buildCardFooter(
             tag: tag,
