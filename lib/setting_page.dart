@@ -1806,12 +1806,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                                   width: 148,
                                                   height: 146,
                                                 ),
-                                                // PNG(불투명 #F5F5F5 배경)는 회색 원 위에 흰 사각형으로
-                                                // 보이므로 + 아이콘은 코드로 그린다.
-                                                const _ProfilePlusIcon(
-                                                  size: 24.6,
-                                                  thickness: 3,
-                                                  color: _appMutedGreen,
+                                                // 사진을 설정하지 않은 사용자의 기본 이미지.
+                                                // 배경이 투명해 회색 원 위에 사람 모양만 보인다.
+                                                Image.asset(
+                                                  'assets/profile1.png',
+                                                  width: 148,
+                                                  height: 146,
                                                 ),
                                               ],
                                             ),
@@ -3684,37 +3684,5 @@ class _DropdownTrianglePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DropdownTrianglePainter oldDelegate) {
     return oldDelegate.color != color;
-  }
-}
-
-/// 프로필 사진 미설정 시 회색 원 중앙에 표시하는 + 아이콘(배경 없음).
-class _ProfilePlusIcon extends StatelessWidget {
-  const _ProfilePlusIcon({
-    required this.size,
-    required this.thickness,
-    required this.color,
-  });
-
-  final double size;
-  final double thickness;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final bar = BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(thickness / 2),
-    );
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(width: size, height: thickness, decoration: bar),
-          Container(width: thickness, height: size, decoration: bar),
-        ],
-      ),
-    );
   }
 }
